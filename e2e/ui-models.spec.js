@@ -123,6 +123,19 @@ for (const vue of [true, false]) {
       await page.keyboard.press("Escape");
     });
 
+    test("LoRA Browser: Ctrl+A picks every card also in a Russian keyboard layout", async ({ page }) => {
+      const [loader] = await addNodes(page, [{ type: "LoraLoader" }]);
+      await clickMenu(page, loader, "ModelForge.ModelBrowser", "LoRAs");
+      await expect(page.locator(".dflb .card").first()).toBeVisible();
+      await page.evaluate(() => {
+        document.activeElement?.blur(); // In the search field Ctrl+A is the field's own.
+        document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "ф", code: "KeyA", ctrlKey: true, bubbles: true }));
+      });
+      await expect(page.locator(".dflb .card.picked")).toHaveCount(await page.locator(".dflb .card").count());
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Escape");
+    });
+
     test("LoRA Browser folders open and close, and stay so", async ({ page }) => {
       const top = `tree_${vue ? "vue" : "classic"}`;
       for (const file of ["a/one", "a/deep/two", "b/three"]) writeFile(`models/loras/${top}/${file}.safetensors`, `${top} ${file}`);

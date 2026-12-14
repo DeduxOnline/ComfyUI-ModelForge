@@ -114,6 +114,11 @@ nodes and features, a patch for fixes. Each version is a [release on GitHub](htt
 - A card's **↻ Civitai** showed the saved data again instead of asking Civitai.
 - A version for another base model (a Krea 2 version of your Anima LoRA) counted as an update.
 - The sampler preset's Auto took SDXL models such as Animagine or animaPencil for Anima.
+- Deleting or renaming a model took the preview and info files that another model of the same name (x.safetensors, x.gguf) also uses.
+- **Use these settings** said it had set a prompt, seed or size that comes from a link, which a run ignores.
+- Ctrl+A didn't pick the cards in a keyboard layout without Latin letters.
+- A download stopped while its file was being saved showed as stopped although the model was there.
+- Model info said nothing when your notes couldn't be saved.
 
 ### Removed
 - DiceForge has no nodes any more. CLIP Dual Text Encode is gone. Wildcards to Text with the Wildcard Browser, autocomplete, highlighting,

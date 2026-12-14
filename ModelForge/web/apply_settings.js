@@ -57,9 +57,11 @@ export function settingsOf(meta) {
 }
 
 const widgetOf = (node, name) => node.widgets?.find((widget) => widget.name === name);
+// A widget fed by a link takes its value from there: setting it changes nothing in a run.
+const linked = (node, name) => !!node.inputs?.some((input) => input.name === name && input.link != null);
 function setWidget(node, name, value) {
   const widget = widgetOf(node, name);
-  if (!widget) return false;
+  if (!widget || linked(node, name)) return false;
   const values = Array.isArray(widget.options?.values) ? widget.options.values : null;
   if (values && !values.includes(value)) return false; // A sampler this ComfyUI doesn't have: left as it is.
   widget.value = value;
@@ -72,6 +74,18 @@ function inputNode(node, name) {
   const slot = node.inputs?.findIndex((input) => input.name === name) ?? -1;
   return slot >= 0 ? node.getInputNode?.(slot) : null;
 }
+// What a sampler didn't take: a value that comes from a link, or a sampler or scheduler this ComfyUI doesn't have.
+function notSet(sampler, settings, set, seedName) {
+  const where = sampler.title || sampler.comfyClass;
+  const lists = ["sampler_name", "scheduler"]; // Also missed when this ComfyUI doesn't have the value.
+  const names = ["steps", "cfg", ...lists].map((name) => [name, name]);
+  if (seedName) names.push(["seed", seedName]);
+  const missed = names.filter(([label, name]) => settings[label] != null && !set.includes(label) && (linked(sampler, name) || lists.includes(label)));
+  return missed.map(([label, name]) => {
+    const why = linked(sampler, name) ? `comes from a link in ${where}` : `not in ${where}'s list`;
+    return `${label} ${settings[label]} (${why})`;
+  });
+}
 // Puts the settings into the workflow and says what it did: a list like ["positive prompt in CLIP Text Encode", "seed, steps... in KSampler"].
 export function applySettings(settings, graph = app.graph) {
   const done = [], skipped = [];
@@ -82,9 +96,12 @@ export function applySettings(settings, graph = app.graph) {
     for (const [field, key] of [["positive", "positive"], ["negative", "negative"]]) {
       if (settings[key] == null) continue;
       const encoders = new Set(samplers.map((sampler) => inputNode(sampler, field)).filter((node) => node && widgetOf(node, "text")));
-      for (const node of encoders) if (setWidget(node, "text", settings[key])) done.push(`${field} prompt in ${node.title || node.comfyClass}`);
+      for (const node of encoders) {
+        if (linked(node, "text")) skipped.push(`${field} prompt (the text of ${node.title || node.comfyClass} comes from a link)`);
+        else if (setWidget(node, "text", settings[key])) done.push(`${field} prompt in ${node.title || node.comfyClass}`);
+      }
     }
-    if (!done.length) skipped.push("prompts (no prompt node feeds a sampler)");
+    if (!done.length && !skipped.length) skipped.push("prompts (no prompt node feeds a sampler)");
   }
   // Seed and sampling settings into every sampler; the seed is kept (control after generate: fixed).
   for (const sampler of samplers) {
@@ -97,16 +114,16 @@ export function applySettings(settings, graph = app.graph) {
       if (control) setWidget(sampler, control.name, "fixed");
     }
     if (set.length) done.push(`${set.join(", ")} in ${sampler.title || sampler.comfyClass}`);
-    for (const name of ["sampler_name", "scheduler"]) if (settings[name] && !set.includes(name)) skipped.push(`${name} ${settings[name]} (not in ${sampler.title || sampler.comfyClass}'s list)`);
+    skipped.push(...notSet(sampler, settings, set, seedName));
   }
   if (!samplers.length && ["seed", "steps", "cfg", "sampler_name", "scheduler"].some((name) => settings[name] != null)) skipped.push("sampler settings (no sampler)");
   // Size: the empty latents with width and height.
   if (settings.width && settings.height) {
     const latents = nodes.filter((node) => /^Empty.*Latent/i.test(node.comfyClass ?? "") && widgetOf(node, "width") && widgetOf(node, "height"));
     for (const node of latents) {
-      setWidget(node, "width", settings.width);
-      setWidget(node, "height", settings.height);
-      done.push(`${settings.width}×${settings.height} in ${node.title || node.comfyClass}`);
+      const where = node.title || node.comfyClass;
+      if (linked(node, "width") || linked(node, "height")) skipped.push(`size ${settings.width}×${settings.height} (comes from a link in ${where})`);
+      else if (setWidget(node, "width", settings.width) && setWidget(node, "height", settings.height)) done.push(`${settings.width}×${settings.height} in ${where}`);
     }
     if (!latents.length) skipped.push(`size ${settings.width}×${settings.height} (no Empty Latent Image)`);
   }

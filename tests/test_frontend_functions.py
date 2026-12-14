@@ -68,6 +68,25 @@ def test_a_model_gets_the_preset_of_its_family():
         ("animaPencilXL_v500.safetensors", "SDXL 1.0"): None,
         ("my_anima_mix.safetensors", "SDXL 1.0"): None, # Civitai lists it under another base.
         ("fnMixAnimaTurbo_v41.safetensors", None): "Anima Turbo",
+        ("animaTensorMix.safetensors", None): "Anima",
+        ("anima_mix.safetensors", "Other"): "Anima", # Says nothing about the family.
     }
     source = js_source("sampler_presets.js", "presetNameFor")
     assert run(source, "presetNameFor", [list(args) for args in cases]) == list(cases.values())
+
+
+@needs_node
+def test_settings_from_a_picture_leave_linked_widgets_alone():
+    source = js_source("apply_settings.js", "widgetOf", "linked", "setWidget", "isSampler", "inputNode", "notSet", "applySettings")
+    script = source + """
+const app = {};
+const widgets = (values) => Object.entries(values).map(([name, value]) => ({ name, value }));
+const text = { comfyClass: "CLIPTextEncode", widgets: widgets({ text: "old" }), inputs: [{ name: "text", link: 7 }] };
+const sampler = { comfyClass: "KSampler", widgets: widgets({ seed: 1, steps: 2, cfg: 3, sampler_name: "a", scheduler: "b" }),
+  inputs: [{ name: "positive", link: 1 }, { name: "seed", link: 2 }], getInputNode: () => text };
+const result = applySettings({ positive: "new", seed: 5, steps: 30 }, { nodes: [sampler, text] });
+console.log(JSON.stringify([result, text.widgets[0].value, sampler.widgets[0].value, sampler.widgets[1].value]));
+"""
+    result, prompt, seed, steps = json.loads(subprocess.run(["node", "-"], input=script, capture_output=True, text=True, check=True, encoding="utf-8").stdout)
+    assert (prompt, seed, steps) == ("old", 1, 30) and result["done"] == ["steps in KSampler"]
+    assert result["skipped"] == ["positive prompt (the text of CLIPTextEncode comes from a link)", "seed 5 (comes from a link in KSampler)"]

@@ -44,14 +44,15 @@ export function presetNameFor(file, base) {
   const name = file.split(/[\\/]/).pop();
   const vpred = /v[-_ ]?pred/i.test(name);
   const family = (text) => {
-    if (/anima(?!gine|te|ti|pencil|l(?![a-z])|ls)/i.test(text)) return /turbo/i.test(name) ? "Anima Turbo" : "Anima";
+    if (/anima(?!gine|te(?![a-z])|ted|tion|tor(?![a-z])|pencil|l(?![a-z])|ls)/i.test(text)) return /turbo/i.test(name) ? "Anima Turbo" : "Anima";
     if (/noob/i.test(text)) return vpred ? "NoobAI (v-pred)" : "NoobAI (eps)";
     if (/illustrious|(^|[^a-z])ilxl/i.test(text)) return "Illustrious";
     return null;
   };
   const named = family(name);
   // Anima is a base model of its own: a file Civitai lists under another one is not Anima, whatever its name says.
-  return (base && family(base)) || (base && named?.startsWith("Anima") ? null : named);
+  const otherBase = base && !/^(other|cosmos)/i.test(base);
+  return (base && family(base)) || (otherBase && named?.startsWith("Anima") ? null : named);
 }
 // The preset Auto picks for the connected model; its base is asked for in the background, so the menu names the pick by the next time.
 function autoPreset(source) {

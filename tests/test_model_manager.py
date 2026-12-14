@@ -402,3 +402,34 @@ def test_a_file_that_cant_be_moved_leaves_the_model_as_it_was(change, api, model
     else:
         status, _ = api("POST", "/modelforge/models/rename", {"kind": "loras", "file": "x.safetensors", "to": "y"})
     assert status == 400 and sorted(os.listdir(models.root / "loras")) == ["x.preview.png", "x.safetensors"]
+
+
+def test_a_move_back_that_fails_keeps_the_file_in_the_trash(api, models, monkeypatch):
+    models("loras", "x.safetensors", b"x")
+    models("loras", "x.preview.png", b"p")
+    real = os.replace
+
+    def replace(source, destination):
+        if str(source).endswith(".preview.png") or ".modelforge_trash" in str(source):
+            raise PermissionError(13, "in use")
+        real(source, destination)
+
+    monkeypatch.setattr(os, "replace", replace)
+    status, _ = api("DELETE", "/modelforge/models/file?kind=loras&file=x.safetensors")
+    model_manager.empty_all_trash()
+    kept = [name for _root, _folders, files in os.walk(models.root / ".modelforge_trash") for name in files]
+    assert status == 400 and "x.safetensors" in kept
+
+
+def test_files_another_model_of_the_name_uses_stay(api, models):
+    models("loras", "x.safetensors", b"x")
+    models("loras", "x.gguf", b"g")
+    models("loras", "x.preview.png", b"p")
+    assert api("DELETE", "/modelforge/models/file?kind=loras&file=x.safetensors")[0] == 200
+    assert sorted(os.listdir(models.root / "loras")) == ["x.gguf", "x.preview.png"]
+
+
+def test_a_download_being_saved_is_not_stopped(monkeypatch):
+    monkeypatch.setitem(model_manager.JOBS, "j", {"id": "j", "status": "downloading", "path": "x"})
+    monkeypatch.setattr(model_manager, "SAVING", {"j"})
+    assert model_manager.cancel_download("j")["status"] == "downloading" and "j" in model_manager.JOBS

@@ -38,6 +38,7 @@ FORBIDDEN = re.compile(r'[<>:"|?*\x00-\x1f]') # Not allowed in file names on Win
 MAX_DOWNLOADS = 3 # Downloads running at the same time.
 PREVIEW_BYTES = 20 * 1024 * 1024 # A Civitai preview image at most.
 JOBS, TASKS = {}, {} # Downloads of this session by id: what the browser shows, and the task doing it.
+SAVING = set() # Downloads whose file is whole and being saved.
 
 
 class DownloadError(Exception):
@@ -77,9 +78,14 @@ def existing(kind, name):
         raise web.HTTPNotFound(text=f"Models: no {kind} file {name!r}.")
     return path, root_of(kind, path)
 # The files that go with a model file: its previews and other managers' info files (name.preview.png, name.civitai.info...).
+# None when another model has the same name with another extension (x.safetensors and x.gguf): those files are its too, so they stay.
 def companions(path):
     base, folder = os.path.splitext(path)[0], os.path.dirname(path)
     present = set(os.listdir(folder))
+    own, stem = os.path.basename(path), os.path.basename(base)
+    models = extensions() | {".gguf"} # ComfyUI-GGUF's files, also when that pack doesn't add them to ComfyUI's list.
+    if any(name != own and os.path.splitext(name)[0] == stem and os.path.splitext(name)[1].lower() in models for name in present):
+        return []
     return [(ending, base + ending) for ending in COMPANIONS if os.path.basename(base + ending) in present]
 def move(source, destination):
     try:
@@ -98,7 +104,10 @@ def move_all(moves):
             done.append((source, destination))
     except OSError:
         for source, destination in reversed(done):
-            move(destination, source)
+            try:
+                move(destination, source)
+            except OSError as error: # The others still go back.
+                logging.warning(f"[ModelForge] Models: {destination} could not be moved back to {source}: {error}")
         raise
 # A name as ComfyUI's model lists have it (\ on Windows): a loader set to the other form fails with "Value not in list".
 def listed_name(name):
@@ -138,6 +147,7 @@ def rename_model(kind, name, to):
 # one), and none after ComfyUI restarts: a delete frees the space by then. A model folder whose parent can't take the trash (another drive, read-only) deletes at once, without undo.
 TRASH_NAME = ".modelforge_trash"
 TRASH_KEPT = 10
+KEEP_MARK = "keep" # In a trash folder holding files a failed delete could not put back: it is never emptied.
 TRASH_ID = re.compile(r"\d{19}-[0-9a-f]{8}")
 last_trashed = [0] # Ids in the order of the deletes, also two within a clock tick: the oldest go first.
 def trash_folder(root):
@@ -159,7 +169,7 @@ def new_trash(root):
 kept_deletes = {}
 def empty_trash(trash, kept=0):
     try:
-        entries = sorted(name for name in os.listdir(trash) if TRASH_ID.fullmatch(name))
+        entries = sorted(name for name in os.listdir(trash) if TRASH_ID.fullmatch(name) and not os.path.exists(os.path.join(trash, name, KEEP_MARK)))
     except OSError:
         return
     def batch_of(name):
@@ -189,8 +199,12 @@ def into_trash(folder, entry, removed, info, batch):
     try:
         move_all(moves)
     except OSError:
-        shutil.rmtree(folder, ignore_errors=True)
-        raise
+        if os.listdir(folder) == ["meta.json"]: # Everything went back.
+            shutil.rmtree(folder, ignore_errors=True)
+            raise
+        with open(os.path.join(folder, KEEP_MARK), "w", encoding="utf-8"):
+            pass
+        raise OSError(f"some files could not be moved back and are in {folder}: move them back by hand") from None
     kept_deletes[os.path.basename(folder)] = {**entry, "folder": folder, "files": files, "info": os.path.isfile(os.path.join(folder, "model_info.json")),
                                               "batch": str(batch)[:64] or os.path.basename(folder)}
     empty_trash(os.path.dirname(folder), TRASH_KEPT)
@@ -226,7 +240,8 @@ def restore_model(kind, trash_id):
     target = inside(root, *name.split("/"))
     if os.path.exists(target) or folder_paths.get_full_path(kind, name):
         raise web.HTTPConflict(text=f"Models: there is a {name} again: rename it to bring the deleted one back.")
-    moves = [(os.path.join(folder, file), os.path.join(os.path.dirname(target), file)) for file in files]
+    moves = [(os.path.join(folder, file), os.path.join(os.path.dirname(target), file)) for file in files
+             if os.path.exists(os.path.join(folder, file))] # One that stayed out after a failed undo is where it belongs.
     if kept["info"] and os.path.isfile(os.path.join(folder, "model_info.json")):
         moves.append((os.path.join(folder, "model_info.json"), info_file(kind, name)))
     move_all(moves)
@@ -411,6 +426,7 @@ async def run_download(job, version, file, url):
         expected = str((file.get("hashes") or {}).get("SHA256") or "").lower()
         if expected and expected != sha256:
             raise DownloadError("The download is damaged (its sha256 is not Civitai's): try again.")
+        SAVING.add(job["id"])
         details = await model_details(version.get("modelId"))
         stat = await in_thread(keep_download, job, part, sha256, {**civitai_summary(version), **details, "checked": time.time()})
         await save_preview(version, path)
@@ -426,6 +442,7 @@ async def run_download(job, version, file, url):
         if job["status"] != "done" and os.path.exists(part):
             os.remove(part)
         TASKS.pop(job["id"], None)
+        SAVING.discard(job["id"])
 # A whole, checked download gets its name, and its Civitai data and hash for Model info. Returns the file's stat.
 def keep_download(job, part, sha256, civitai):
     if os.path.exists(job["path"]):
@@ -463,6 +480,8 @@ def cancel_download(job_id):
     if job is None:
         raise web.HTTPNotFound(text="Civitai: no such download.")
     task = TASKS.get(job_id)
+    if job_id in SAVING: # Cancelling now would call a saved model "Stopped".
+        return public(job)
     if task:
         task.cancel()
         job["status"] = "cancelled"

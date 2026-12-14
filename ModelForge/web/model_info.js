@@ -4,6 +4,7 @@ import { addStyleOnce, asking, element, openLink, safeURL } from "./dom.js";
 import { shouldBlur, videoPreview } from "./media.js";
 import { dateText, statsChips } from "./civitai_meta.js";
 import { applySettings, settingsOf } from "./apply_settings.js";
+import { toast } from "./comfy.js";
 
 // "Model info" in the node menu, for every node with a model file picked in a list (Load Checkpoint, Load Diffusion Model, Load LoRA, Load VAE,
 // Load CLIP and the ModelForge loaders): a dialog like rgthree's LoRA info, with the file's sha256, what Civitai knows about it, and your own notes.
@@ -166,9 +167,15 @@ function render(panel, info, close, load) {
   const fields = {};
   const save = () => {
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => {
+    saveTimer = setTimeout(async () => {
       const values = Object.fromEntries(Object.entries(fields).map(([key, input]) => [key, input.value]));
-      api.fetchApi("/modelforge/model-info", { method: "POST", body: JSON.stringify({ kind: info.kind, file: info.file, user: values }) });
+      const failed = (why) => toast("error", "Model info", `Your notes on ${info.file} were not saved: ${why}`); // Also seen with the dialog closed.
+      try {
+        const response = await api.fetchApi("/modelforge/model-info", { method: "POST", body: JSON.stringify({ kind: info.kind, file: info.file, user: values }) });
+        if (!response.ok) failed(await response.text());
+      } catch (error) {
+        failed(error.message);
+      }
     }, 400);
   };
   const edit = (key, placeholder, multiline) => {

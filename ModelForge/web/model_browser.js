@@ -145,7 +145,10 @@ async function openBrowser(node, spec, target = targetOf(node, spec)) {
   function cardKeys(event) {
     if (typingIn(event)) return;
     const one = picked.size === 1 ? files.find((entry) => entry.file === [...picked][0]) : null;
-    const key = event.key === "F10" && event.shiftKey ? "ContextMenu" : event.key;
+    // Ctrl+A by the key itself in a layout without Latin letters (Russian gives "ф"), and with Caps Lock.
+    const selectAll = event.key.toLowerCase() === "a" || (event.code === "KeyA" && !/^[a-z]$/i.test(event.key));
+    let key = event.key === "F10" && event.shiftKey ? "ContextMenu" : event.key;
+    if (selectAll) key = "a";
     const action = {
       a: (event.ctrlKey || event.metaKey) && (() => { cardsByFile.forEach((_, file) => picked.add(file)); showPicked(); }),
       Delete: spec.manage && picked.size && (() => background(one ? deleteFile(one) : batchDelete())),
