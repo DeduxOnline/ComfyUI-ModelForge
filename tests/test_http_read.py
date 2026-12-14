@@ -1,4 +1,4 @@
-# read_up_to (DiceForge/http_read.py): a body that arrives in slow pieces is read to the end (aiohttp's content.read(n) gives only what has come so
+# read_up_to (ModelForge/http_read.py): a body that arrives in slow pieces is read to the end (aiohttp's content.read(n) gives only what has come so
 # far), and reading stops one byte past the limit, so a too big body is noticed without reading all of it.
 import asyncio
 import threading
@@ -6,7 +6,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import aiohttp
 import pytest
-from DiceForge.http_read import read_text, read_up_to
+from ModelForge.http_read import read_text, read_up_to
 
 
 @pytest.fixture

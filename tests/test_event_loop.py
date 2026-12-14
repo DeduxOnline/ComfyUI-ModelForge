@@ -1,6 +1,6 @@
 # The routes leave their work with files to a thread (routes.in_thread): a file opened, a folder listed or walked on the event loop holds
 # up every other request of ComfyUI and the progress of a run meanwhile. Sonar (S7493) only sees an open() written in the handler itself, so
-# this test calls every DiceForge route, with real files where it needs them, and records each file of the test's folders opened, listed or
+# this test calls every ModelForge route, with real files where it needs them, and records each file of the test's folders opened, listed or
 # walked on the loop's own thread. In threads, two requests can change the same file at once: the changes that read, change and write a
 # shared file go one at a time, and keep each other's changes.
 import asyncio
@@ -8,7 +8,7 @@ import builtins
 import os
 import tempfile
 import pytest
-from DiceForge import model_info
+from ModelForge import model_info
 from test_robustness import ROUTES
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
@@ -46,16 +46,16 @@ def test_no_route_works_with_files_on_the_event_loop(api, models, on_the_loop):
         done.append(path)
         return answer
     # Models: Model info, the browsers, files, the Civitai key.
-    call("GET", "/diceforge/model-browser?kind=loras")
-    call("GET", f"/diceforge/model-info?{ink}")
-    call("POST", "/diceforge/model-favorite", {"kind": "loras", "file": "style/ink.safetensors", "favorite": True})
-    call("POST", "/diceforge/model-info", {"kind": "loras", "file": "style/ink.safetensors", "user": {"notes": "x"}})
-    call("POST", "/diceforge/model-bases", {"items": [{"kind": "loras", "file": "style/ink.safetensors"}]})
-    call("POST", "/diceforge/models/rename", {"kind": "loras", "file": "style/old.safetensors", "to": "style/older"})
-    undo = call("DELETE", "/diceforge/models/file?kind=loras&file=style/older.safetensors")["undo"]
-    call("POST", "/diceforge/models/restore", {"kind": "loras", "id": undo})
-    call("POST", "/diceforge/civitai/key", {"key": ""})
-    call("GET", "/diceforge/civitai/key")
+    call("GET", "/modelforge/model-browser?kind=loras")
+    call("GET", f"/modelforge/model-info?{ink}")
+    call("POST", "/modelforge/model-favorite", {"kind": "loras", "file": "style/ink.safetensors", "favorite": True})
+    call("POST", "/modelforge/model-info", {"kind": "loras", "file": "style/ink.safetensors", "user": {"notes": "x"}})
+    call("POST", "/modelforge/model-bases", {"items": [{"kind": "loras", "file": "style/ink.safetensors"}]})
+    call("POST", "/modelforge/models/rename", {"kind": "loras", "file": "style/old.safetensors", "to": "style/older"})
+    undo = call("DELETE", "/modelforge/models/file?kind=loras&file=style/older.safetensors")["undo"]
+    call("POST", "/modelforge/models/restore", {"kind": "loras", "id": undo})
+    call("POST", "/modelforge/civitai/key", {"key": ""})
+    call("GET", "/modelforge/civitai/key")
     for method, path in ROUTES: # And every route with nothing in it.
         api(method, path, {})
     assert on_the_loop == []
@@ -69,7 +69,7 @@ def test_a_lookup_keeps_the_star_and_notes_saved_while_it_ran(api, models, monke
                                                          lambda info: info.update(favorite=True, user={"notes": "mine"}))
         return {"found": False, "checked": 1.0}
     monkeypatch.setattr(model_info, "civitai_lookup", lookup)
-    status, body = api("GET", "/diceforge/model-info?kind=loras&file=ink.safetensors")
+    status, body = api("GET", "/modelforge/model-info?kind=loras&file=ink.safetensors")
     assert status == 200 and body["favorite"] is True and body["user"] == {"notes": "mine"}
     saved = model_info.read_info("loras", "ink.safetensors")
     assert saved["favorite"] is True and saved["user"] == {"notes": "mine"} and saved["sha256"] == body["sha256"]

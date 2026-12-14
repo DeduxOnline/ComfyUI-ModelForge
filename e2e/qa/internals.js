@@ -1,4 +1,4 @@
-// Where the ComfyUI frontend internals DiceForge relies on (e2e/contract.spec.js) are in a ComfyUI's frontend build: the comfyui-frontend-package
+// Where the ComfyUI frontend internals ModelForge relies on (e2e/contract.spec.js) are in a ComfyUI's frontend build: the comfyui-frontend-package
 // of its Python. For the comfy-watcher agent, to compare two ComfyUI versions before running anything: a marker found in one and not in the
 // other, or with other numbers, is where to look.
 //   node e2e/qa/internals.js                 (the ComfyUI of the e2e tests: COMFYUI_PATH, COMFYUI_PYTHON, or ../ComfyUI)
@@ -8,7 +8,7 @@ const path = require("path");
 const { execFileSync } = require("child_process");
 const { comfyuiPath, comfyuiPython } = require("../settings");
 
-// What to look for, and what DiceForge needs from it.
+// What to look for, and what ModelForge needs from it.
 const MARKERS = [
   ["DOM widget default margin", /DEFAULT_MARGIN=(\d+)/g, "10: dom.js fitToContent makes a panel 2 × margin taller"],
   ["DOM widget layout size", /computeLayoutSize\(/g, "fitToContent removes it from its widgets"],
@@ -21,7 +21,7 @@ const MARKERS = [
   ["Show advanced inputs", /Show advanced inputs/g, "the e2e tests"],
   ["node.showAdvanced", /showAdvanced/g, "the e2e tests and screenshots"],
   ["Nodes 2.0 setting", /Comfy\.VueNodes\.Enabled/g, "e2e/helpers.js (openComfy)"],
-  ["getNodeMenuItems hook", /getNodeMenuItems/g, "the node menus of DiceForge"],
+  ["getNodeMenuItems hook", /getNodeMenuItems/g, "the node menus of ModelForge"],
 ];
 
 function frontend() {

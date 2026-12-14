@@ -1,4 +1,4 @@
-// QA tools, for the tester agent (.claude/agents/tester.md) and anyone checking DiceForge by eye: ComfyUI in either node design on the e2e
+// QA tools, for the tester agent (.claude/agents/tester.md) and anyone checking ModelForge by eye: ComfyUI in either node design on the e2e
 // server (node server.js), pictures of nodes, pictures side by side, and a node measured for empty areas and cut-off content. What they write
 // goes to e2e/qa/out (not in git).
 const fs = require("fs");

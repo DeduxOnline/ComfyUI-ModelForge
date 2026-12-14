@@ -18,7 +18,7 @@ def register_routes():
     routes = get_routes()
     if routes is None: # Loaded outside the ComfyUI server (tests): no routes.
         return
-    @routes.get("/diceforge/sampler-presets")
+    @routes.get("/modelforge/sampler-presets")
     async def list_presets(request):
         return web.json_response({"builtin": BUILTIN})
 register_routes()

@@ -1,7 +1,7 @@
-# root_in and remove_empty_folders (DiceForge/files.py): the folder a file is in, and the empty folders a delete or a move leaves behind.
+# root_in and remove_empty_folders (ModelForge/files.py): the folder a file is in, and the empty folders a delete or a move leaves behind.
 import os
 
-from DiceForge.files import remove_empty_folders, root_in
+from ModelForge.files import remove_empty_folders, root_in
 
 
 def test_root_in_is_the_root_that_holds_the_path(tmp_path):

@@ -1,4 +1,4 @@
-# Security checks of all of DiceForge's code. The unit tests run them (tests/test_security_scan.py), so CI fails on a break; the security agent
+# Security checks of all of ModelForge's code. The unit tests run them (tests/test_security_scan.py), so CI fails on a break; the security agent
 # (.claude/agents/security.md) starts from them. Only the Python standard library.
 #   python .github/scripts/security_scan.py                what is never allowed (exits with 1 when found)
 #   python .github/scripts/security_scan.py --inventory    and what to go through by hand: every HTTP route, every place that writes, moves or
@@ -9,7 +9,7 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-SOURCE = ROOT / "DiceForge"
+SOURCE = ROOT / "ModelForge"
 
 # Places that look like a break and are not, each with the reason (path, a piece of the line, why).
 ALLOWED = [
@@ -131,12 +131,12 @@ def inventory(path, text, tree):
 
 
 def scan():
-    sources = {f"DiceForge/{path.relative_to(SOURCE).as_posix()}": path.read_text(encoding="utf-8") for path in sorted(SOURCE.rglob("*.py")) if "__pycache__" not in path.parts}
+    sources = {f"ModelForge/{path.relative_to(SOURCE).as_posix()}": path.read_text(encoding="utf-8") for path in sorted(SOURCE.rglob("*.py")) if "__pycache__" not in path.parts}
     trees = {path: ast.parse(text, filename=path) for path, text in sources.items()}
     loaders = safe_loaders(trees.values())
     found = [item for path, tree in trees.items() for item in python_findings(path, tree, loaders)]
     for path in sorted((SOURCE / "web").glob("*.js")):
-        relative = f"DiceForge/{path.relative_to(SOURCE).as_posix()}"
+        relative = f"ModelForge/{path.relative_to(SOURCE).as_posix()}"
         found += js_findings(relative, path.read_text(encoding="utf-8"))
     routes, writes, network = [], [], []
     for path, tree in trees.items():

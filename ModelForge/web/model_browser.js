@@ -98,13 +98,13 @@ const shortName = (file) => pathParts(file).pop().replace(/\.[^.]+$/, "");
 const sizeText = (bytes) => (bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(1)} GB` : `${Math.max(0.1, bytes / 1024 ** 2).toFixed(1)} MB`);
 
 async function fetchList(kind) {
-  const response = await api.fetchApi(`/diceforge/model-browser?kind=${kind}`);
+  const response = await api.fetchApi(`/modelforge/model-browser?kind=${kind}`);
   if (!response.ok) throw new Error(await response.text());
   return (await response.json()).files;
 }
 // Hash + Civitai lookup of one file (the Model info route), then its card data again from the list.
 async function lookUp(kind, file) {
-  const response = await api.fetchApi(`/diceforge/model-info?kind=${kind}&file=${encodeURIComponent(file)}`);
+  const response = await api.fetchApi(`/modelforge/model-info?kind=${kind}&file=${encodeURIComponent(file)}`);
   if (!response.ok) throw new Error(await response.text());
   return (await fetchList(kind)).find((entry) => entry.file === file);
 }
@@ -233,7 +233,7 @@ async function openBrowser(node, spec, target = targetOf(node, spec)) {
   }
   async function batchFavorite(favorite) {
     const result = await eachPicked(favorite ? "Starring" : "Unstarring", async (file) => {
-      await call("/diceforge/model-favorite", { method: "POST", body: JSON.stringify({ kind, file, favorite }) });
+      await call("/modelforge/model-favorite", { method: "POST", body: JSON.stringify({ kind, file, favorite }) });
       files = files.map((item) => (item.file === file ? { ...item, favorite } : item));
     });
     draw();
@@ -245,7 +245,7 @@ async function openBrowser(node, spec, target = targetOf(node, spec)) {
     if (destination == null) return;
     const result = await eachPicked("Moving", async (file) => {
       if (folderOf(file) === destination) return;
-      const moved = await call("/diceforge/models/rename", { method: "POST", body: JSON.stringify({ kind, file, to: `${destination ? `${destination}/` : ""}${pathParts(file).pop()}` }) });
+      const moved = await call("/modelforge/models/rename", { method: "POST", body: JSON.stringify({ kind, file, to: `${destination ? `${destination}/` : ""}${pathParts(file).pop()}` }) });
       if (target?.model?.value === file) setWidget(node, target.model, moved.to);
       if (selectedFile === file) selectedFile = moved.to;
     });
@@ -257,7 +257,7 @@ async function openBrowser(node, spec, target = targetOf(node, spec)) {
     if (!(await askConfirm(`Delete ${picked.size} ${picked.size === 1 ? what : spec.plural}, with their previews and info? (↶ Undo brings them back until ComfyUI restarts.)`))) return;
     const undo = [];
     const result = await eachPicked("Deleting", async (file) => {
-      const deleted = await call(`/diceforge/models/file?kind=${kind}&file=${encodeURIComponent(file)}`, { method: "DELETE" });
+      const deleted = await call(`/modelforge/models/file?kind=${kind}&file=${encodeURIComponent(file)}`, { method: "DELETE" });
       if (deleted.undo) undo.push(deleted.undo);
     });
     picked.clear();
@@ -269,7 +269,7 @@ async function openBrowser(node, spec, target = targetOf(node, spec)) {
   async function restore(ids) {
     const failed = [];
     for (const id of ids) {
-      try { await call("/diceforge/models/restore", { method: "POST", body: JSON.stringify({ kind, id }) }); } catch (error) { failed.push(error.message); }
+      try { await call("/modelforge/models/restore", { method: "POST", body: JSON.stringify({ kind, id }) }); } catch (error) { failed.push(error.message); }
     }
     await reload();
     const back = ids.length - failed.length;
@@ -294,7 +294,7 @@ async function openBrowser(node, spec, target = targetOf(node, spec)) {
   }
   function picture(entry) {
     const box = element("div", { class: "pic" });
-    const url = entry.preview ? api.apiURL(`/diceforge/model-preview?kind=${kind}&file=${encodeURIComponent(entry.file)}&t=${entry.mtime}`) : entry.image?.url;
+    const url = entry.preview ? api.apiURL(`/modelforge/model-preview?kind=${kind}&file=${encodeURIComponent(entry.file)}&t=${entry.mtime}`) : entry.image?.url;
     if (!url) box.append(element("span", { class: "none" }, spec.icon));
     else {
       // A saved preview is yours: never blurred. Civitai's: R and up blurred (Blur NSFW), a video waits for ▶.
@@ -346,14 +346,14 @@ async function openBrowser(node, spec, target = targetOf(node, spec)) {
   async function downloadNewer(entry) {
     let job;
     try {
-      job = await call("/diceforge/civitai/download", { method: "POST", body: JSON.stringify({ kind, version_id: entry.newer.id, folder: folderOf(entry.file) }) });
+      job = await call("/modelforge/civitai/download", { method: "POST", body: JSON.stringify({ kind, version_id: entry.newer.id, folder: folderOf(entry.file) }) });
     } catch (error) {
       return say(error.message);
     }
     while (job.status === "downloading") {
       say(`Downloading ${entry.newer.name} of ${entry.name || shortName(entry.file)}${job.total ? `: ${Math.floor((100 * job.done) / job.total)}%` : "…"}`);
       await new Promise((resolve) => setTimeout(resolve, 700));
-      try { job = (await call("/diceforge/civitai/downloads")).jobs.find((item) => item.id === job.id) ?? { ...job, status: "failed", error: "the download is gone" }; } catch { /* Asked again. */ }
+      try { job = (await call("/modelforge/civitai/downloads")).jobs.find((item) => item.id === job.id) ?? { ...job, status: "failed", error: "the download is gone" }; } catch { /* Asked again. */ }
     }
     if (job.status !== "done") return say(`${entry.newer.name}: ${job.error || job.status}.`);
     await reload();
@@ -456,7 +456,7 @@ async function openBrowser(node, spec, target = targetOf(node, spec)) {
     background(app.refreshComboInNodes?.());
   }
   async function renameTo(file, to, moved) {
-    const response = await api.fetchApi("/diceforge/models/rename", { method: "POST", body: JSON.stringify({ kind, file, to }) });
+    const response = await api.fetchApi("/modelforge/models/rename", { method: "POST", body: JSON.stringify({ kind, file, to }) });
     if (!response.ok) return say(await response.text());
     const result = await response.json();
     if (result.to === file) return;
@@ -482,14 +482,14 @@ async function openBrowser(node, spec, target = targetOf(node, spec)) {
   }
   async function deleteFile(entry) {
     if (!(await askConfirm(`Delete ${entry.file}, its preview and its info? (↶ Undo brings it back until ComfyUI restarts.)`))) return;
-    const response = await api.fetchApi(`/diceforge/models/file?kind=${kind}&file=${encodeURIComponent(entry.file)}`, { method: "DELETE" });
+    const response = await api.fetchApi(`/modelforge/models/file?kind=${kind}&file=${encodeURIComponent(entry.file)}`, { method: "DELETE" });
     if (!response.ok) return say(await response.text());
     const { undo } = await response.json();
     await reload();
     say(`Deleted ${entry.file}.`, undo ? () => restore([undo]) : null);
   }
   async function setFavorite(entry, favorite) {
-    const response = await api.fetchApi("/diceforge/model-favorite", { method: "POST", body: JSON.stringify({ kind, file: entry.file, favorite }) });
+    const response = await api.fetchApi("/modelforge/model-favorite", { method: "POST", body: JSON.stringify({ kind, file: entry.file, favorite }) });
     if (!response.ok) return say(await response.text());
     files = files.map((item) => (item.file === entry.file ? { ...item, favorite } : item));
     say(favorite ? `${shortName(entry.file)} is a favorite.` : `${shortName(entry.file)} is no longer a favorite.`);
@@ -507,7 +507,7 @@ async function openBrowser(node, spec, target = targetOf(node, spec)) {
   }
   // Folders open in the tree, kept per kind between openings (and reloads) in this browser. Subfolders start closed; ▸ opens one, and the folder
   // picked in the tree is opened to.
-  const openKey = `diceforge.browser.${kind}.open`;
+  const openKey = `modelforge.browser.${kind}.open`;
   const opened = (() => { try { return new Set(JSON.parse(localStorage.getItem(openKey)) || []); } catch { return new Set(); } })();
   const keepOpened = () => { try { localStorage.setItem(openKey, JSON.stringify([...opened])); } catch { /* No storage: open only for this visit. */ } };
   const openTo = (path) => {
@@ -652,7 +652,7 @@ async function openBrowser(node, spec, target = targetOf(node, spec)) {
 }
 
 app.registerExtension({
-  name: "DiceForge.ModelBrowser",
+  name: "ModelForge.ModelBrowser",
   getNodeMenuItems(node) {
     return BROWSERS.flatMap((spec) => {
       const targets = targetsOf(node, spec);

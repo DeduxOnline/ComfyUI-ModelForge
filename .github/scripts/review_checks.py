@@ -132,11 +132,11 @@ def random_allowed():
     return {values.get(key.replace("rulekey", "resourcekey")) for key in values if key.endswith("rulekey") and values[key] == "python:S2245"}
 
 
-# The rules of a file: DiceForge's own Python and frontend (tests and tools hold these patterns as data, and may run things).
+# The rules of a file: ModelForge's own Python and frontend (tests and tools hold these patterns as data, and may run things).
 def rules_of(path):
-    if path.startswith("DiceForge/") and path.endswith(".py"):
+    if path.startswith("ModelForge/") and path.endswith(".py"):
         return PYTHON_RULES
-    return JS_RULES if path.startswith("DiceForge/web/") and path.endswith(".js") else []
+    return JS_RULES if path.startswith("ModelForge/web/") and path.endswith(".js") else []
 
 
 def added_line_findings(path, lines, allowed=frozenset()):
@@ -146,11 +146,11 @@ def added_line_findings(path, lines, allowed=frozenset()):
         if security_scan.allowed(path, line): # An exception the security scan lists with its reason (a line moved to another file, say).
             continue
         found += [finding(level, path, number, message) for pattern, level, message in rules if pattern.search(line)]
-        if path.startswith("DiceForge/web/") and CONSOLE_LOG.search(line):
+        if path.startswith("ModelForge/web/") and CONSOLE_LOG.search(line):
             found.append(finding("WARN", path, number, "console.log left in the frontend (console.error / console.warn for what users should see)"))
         if path.endswith(".js") and nested_template(line):
             found.append(finding("WARN", path, number, "a template literal inside another one's ${...} (Sonar S4624): build the inner text first"))
-        if path.endswith(".py") and path.startswith("DiceForge/") and path not in allowed and RANDOM.search(line):
+        if path.endswith(".py") and path.startswith("ModelForge/") and path not in allowed and RANDOM.search(line):
             found.append(finding("WARN", path, number, "random here is flagged by Sonar (S2245): secrets, or an exception in sonar-project.properties"))
     return found
 
@@ -196,7 +196,7 @@ def unlisted_routes(sources, robustness):
 
 # What a change of the code usually comes with here: a CHANGELOG entry, the README, tests (unit for the Python, end to end for the frontend).
 def companions(changed):
-    code = [name for name in changed if name.startswith("DiceForge/")]
+    code = [name for name in changed if name.startswith("ModelForge/")]
     if not code:
         return []
     found = []
@@ -206,7 +206,7 @@ def companions(changed):
         found.append(finding("WARN", "README.md", 0, "the code changed, the README didn't: does a node or window work differently now?"))
     if any(name.endswith(".py") for name in code) and not any(name.startswith("tests/") for name in changed):
         found.append(finding("WARN", "tests/", 0, "Python code changed without a unit test"))
-    if any(name.startswith("DiceForge/web/") for name in code) and not any(re.match(r"e2e/.*\.spec\.js$", name) for name in changed):
+    if any(name.startswith("ModelForge/web/") for name in code) and not any(re.match(r"e2e/.*\.spec\.js$", name) for name in changed):
         found.append(finding("WARN", "e2e/", 0, "frontend code changed without an end-to-end test (both designs)"))
     return found
 
@@ -222,7 +222,7 @@ def run(base="HEAD"):
         found += line_endings(path, text, at_commit(base, path) or "")
         found += syntax(path)
         found += added_line_findings(path, added_lines(base, path), allowed)
-    sources = {path.name: path.read_text(encoding="utf-8") for path in (ROOT / "DiceForge").glob("*.py")}
+    sources = {path.name: path.read_text(encoding="utf-8") for path in (ROOT / "ModelForge").glob("*.py")}
     robustness = ROOT / "tests" / "test_robustness.py"
     if robustness.is_file():
         found += unlisted_routes(sources, robustness.read_text(encoding="utf-8"))

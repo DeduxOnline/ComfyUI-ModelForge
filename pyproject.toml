@@ -1,14 +1,14 @@
-# DiceForge for the ComfyUI Registry (registry.comfy.org), which ComfyUI Manager and comfy-cli install from. A tag v<version> publishes it
-# (.github/workflows/release.yml); the version here, DiceForge.__version__ and the top of CHANGELOG.md must match (tests/test_release.py).
+# ModelForge for the ComfyUI Registry (registry.comfy.org), which ComfyUI Manager and comfy-cli install from. A tag v<version> publishes it
+# (.github/workflows/release.yml); the version here, ModelForge.__version__ and the top of CHANGELOG.md must match (tests/test_release.py).
 [project]
-name = "comfyui-diceforge"
+name = "comfyui-modelforge"
 version = "1.0.0"
 description = "Tools for model files in ComfyUI: model browsers with Civitai previews and downloads, Model info and a KSampler preset."
 license = { file = "LICENSE" }
 readme = "README.md"
 requires-python = ">=3.10"
-# Everything DiceForge imports comes with ComfyUI (aiohttp, numpy, Pillow, PyYAML, torch). The frontend has to be 1.53.6 or newer (the
-# resolution preview DiceForge's resolution nodes show, Nodes 2.0 as DiceForge draws in it): the end-to-end tests fail with 1.52.7.
+# Everything ModelForge imports comes with ComfyUI (aiohttp). The frontend has to be 1.53.6 or newer: the oldest the tests of the full pack
+# (before the nodes moved out) passed with.
 dependencies = ["comfyui-frontend-package>=1.53.6"]
 classifiers = [
     "Operating System :: OS Independent",
@@ -16,14 +16,14 @@ classifiers = [
 ]
 
 [project.urls]
-Repository = "https://github.com/DeduxOnline/ComfyUI-DiceForge"
-Documentation = "https://github.com/DeduxOnline/ComfyUI-DiceForge#readme"
-"Bug Tracker" = "https://github.com/DeduxOnline/ComfyUI-DiceForge/issues"
-Changelog = "https://github.com/DeduxOnline/ComfyUI-DiceForge/blob/main/CHANGELOG.md"
+Repository = "https://github.com/DeduxOnline/ComfyUI-ModelForge"
+Documentation = "https://github.com/DeduxOnline/ComfyUI-ModelForge#readme"
+"Bug Tracker" = "https://github.com/DeduxOnline/ComfyUI-ModelForge/issues"
+Changelog = "https://github.com/DeduxOnline/ComfyUI-ModelForge/blob/main/CHANGELOG.md"
 
 [tool.comfy]
 PublisherId = "deduxonline"
-DisplayName = "DiceForge"
-Icon = "https://raw.githubusercontent.com/DeduxOnline/ComfyUI-DiceForge/main/docs/icon.png"
+DisplayName = "ModelForge"
+Icon = "https://raw.githubusercontent.com/DeduxOnline/ComfyUI-ModelForge/main/docs/icon.png"
 # The first ComfyUI that passes every test (a manual Tests run with comfyui_ref v0.38.0, 2026-10-23); v0.36.0 and v0.35.0 fail.
 requires-comfyui = ">=0.38.0"

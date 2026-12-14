@@ -1,6 +1,6 @@
-# A release of DiceForge: push a tag v<version> (git tag v1.1.0 && git push origin v1.1.0) after setting that version in pyproject.toml,
-# DiceForge/__init__.py and CHANGELOG.md. The tests run first (the Tests workflow); then the release is made on GitHub with the version's
-# section of CHANGELOG.md as its notes, and DiceForge is published to the ComfyUI Registry, which ComfyUI Manager and comfy-cli install from.
+# A release of ModelForge: push a tag v<version> (git tag v1.1.0 && git push origin v1.1.0) after setting that version in pyproject.toml,
+# ModelForge/__init__.py and CHANGELOG.md. The tests run first (the Tests workflow); then the release is made on GitHub with the version's
+# section of CHANGELOG.md as its notes, and ModelForge is published to the ComfyUI Registry, which ComfyUI Manager and comfy-cli install from.
 # Publishing needs the repository secret REGISTRY_ACCESS_TOKEN (an API key of the publisher in pyproject.toml, from registry.comfy.org); without
 # it that step is skipped and says so.
 name: Release
@@ -21,7 +21,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
-      - name: The tag, pyproject.toml, DiceForge.__version__ and CHANGELOG.md agree
+      - name: The tag, pyproject.toml, ModelForge.__version__ and CHANGELOG.md agree
         run: python .github/scripts/release_notes.py "$GITHUB_REF_NAME" > /dev/null
 
   tests:
@@ -48,7 +48,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           python .github/scripts/release_notes.py "$GITHUB_REF_NAME" > notes.md
-          gh release create "$GITHUB_REF_NAME" --title "DiceForge ${GITHUB_REF_NAME#v}" --notes-file notes.md --verify-tag
+          gh release create "$GITHUB_REF_NAME" --title "ModelForge ${GITHUB_REF_NAME#v}" --notes-file notes.md --verify-tag
       - name: Publish to the ComfyUI Registry
         if: env.REGISTRY_ACCESS_TOKEN != ''
         uses: Comfy-Org/publish-node-action@v1

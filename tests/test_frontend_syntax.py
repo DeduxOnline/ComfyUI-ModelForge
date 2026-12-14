@@ -7,7 +7,7 @@ import subprocess
 import pytest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-FILES = sorted(glob.glob(os.path.join(ROOT, "DiceForge", "web", "*.js")) + glob.glob(os.path.join(ROOT, "e2e", "*.js"))
+FILES = sorted(glob.glob(os.path.join(ROOT, "ModelForge", "web", "*.js")) + glob.glob(os.path.join(ROOT, "e2e", "*.js"))
                + glob.glob(os.path.join(ROOT, "e2e", "qa", "*.js")))
 
 
@@ -16,7 +16,7 @@ FILES = sorted(glob.glob(os.path.join(ROOT, "DiceForge", "web", "*.js")) + glob.
 @pytest.mark.parametrize("path", FILES, ids=lambda path: os.path.relpath(path, ROOT).replace(os.sep, "/"))
 def test_a_javascript_file_parses(path, tmp_path):
     # The frontend's files are ES modules, the end-to-end tests' CommonJS: the extension tells node which.
-    module = os.path.join(ROOT, "DiceForge", "web") == os.path.dirname(path)
+    module = os.path.join(ROOT, "ModelForge", "web") == os.path.dirname(path)
     copy = tmp_path / (os.path.basename(path) + (".mjs" if module else ".cjs"))
     shutil.copyfile(path, copy)
     result = subprocess.run(["node", "--check", str(copy)], capture_output=True, text=True, encoding="utf-8")

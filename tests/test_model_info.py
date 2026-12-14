@@ -1,4 +1,4 @@
-# Model info and the model browsers (DiceForge/model_info.py): the info files, Civitai data, card data, local previews and the server routes. Civitai
+# Model info and the model browsers (ModelForge/model_info.py): the info files, Civitai data, card data, local previews and the server routes. Civitai
 # is replaced by a stand-in, so the tests never go online.
 import hashlib
 import json
@@ -6,8 +6,8 @@ import os
 import pytest
 from urllib.parse import quote
 from aiohttp import web
-from DiceForge import model_info
-from DiceForge.model_info import browser_entry, civitai_summary, info_file, local_preview, read_info, sha256_of, thumbnail, write_info
+from ModelForge import model_info
+from ModelForge.model_info import browser_entry, civitai_summary, info_file, local_preview, read_info, sha256_of, thumbnail, write_info
 
 CIVITAI_VERSION = {
     "id": 22, "modelId": 11, "name": "v2", "baseModel": "Illustrious", "trainedWords": ["ink style"],
@@ -95,32 +95,32 @@ def test_card_data_uses_only_fresh_info(models):
 @pytest.mark.parametrize("name", ["con", "nul.safetensors", "C:\\Windows\\win.ini", "D:/other drive.safetensors", "\\\\server\\share\\x.safetensors"])
 def test_names_comfyui_cant_look_up_are_not_found(api, models, name):
     # ComfyUI's lookup raises on these (another drive, a UNC path, a device name): a 404, not a server error.
-    for path in ("/diceforge/model-info", "/diceforge/model-preview"):
+    for path in ("/modelforge/model-info", "/modelforge/model-preview"):
         assert api("GET", f"{path}?kind=loras&file={quote(name)}")[0] == 404
 
 
 def test_model_info_route_hashes_once_and_keeps_your_notes(api, models, civitai):
     path = models("checkpoints", "sdxl/base.safetensors", b"weights")
-    status, info = api("GET", "/diceforge/model-info?kind=checkpoints&file=sdxl/base.safetensors")
+    status, info = api("GET", "/modelforge/model-info?kind=checkpoints&file=sdxl/base.safetensors")
     assert status == 200 and info["sha256"] == hashlib.sha256(b"weights").hexdigest() and info["civitai"]["base_model"] == "Illustrious"
-    api("GET", "/diceforge/model-info?kind=checkpoints&file=sdxl/base.safetensors")
+    api("GET", "/modelforge/model-info?kind=checkpoints&file=sdxl/base.safetensors")
     assert len(civitai) == 1 # Cached: asked once.
-    api("GET", "/diceforge/model-info?kind=checkpoints&file=sdxl/base.safetensors&refresh=1")
+    api("GET", "/modelforge/model-info?kind=checkpoints&file=sdxl/base.safetensors&refresh=1")
     assert len(civitai) == 2
-    status, _ = api("POST", "/diceforge/model-info", {"kind": "checkpoints", "file": "sdxl/base.safetensors", "user": {"notes": "x" * 20000, "evil": "no", "name": "Base"}})
+    status, _ = api("POST", "/modelforge/model-info", {"kind": "checkpoints", "file": "sdxl/base.safetensors", "user": {"notes": "x" * 20000, "evil": "no", "name": "Base"}})
     assert status == 200
     user = read_info("checkpoints", "sdxl/base.safetensors")["user"]
     assert user == {"notes": "x" * 10000, "name": "Base"}
     with open(path, "wb") as file:
         file.write(b"new weights, new size")
-    _, info = api("GET", "/diceforge/model-info?kind=checkpoints&file=sdxl/base.safetensors")
+    _, info = api("GET", "/modelforge/model-info?kind=checkpoints&file=sdxl/base.safetensors")
     assert info["sha256"] == hashlib.sha256(b"new weights, new size").hexdigest() and info["user"]["name"] == "Base" and len(civitai) == 3
 
 
 def test_model_info_route_errors(api, models):
-    assert api("GET", "/diceforge/model-info?kind=nope&file=x")[0] == 400
-    assert api("GET", "/diceforge/model-info?kind=loras&file=missing.safetensors")[0] == 404
-    assert api("POST", "/diceforge/model-info", {"kind": "loras", "file": "missing.safetensors", "user": {}})[0] == 404
+    assert api("GET", "/modelforge/model-info?kind=nope&file=x")[0] == 400
+    assert api("GET", "/modelforge/model-info?kind=loras&file=missing.safetensors")[0] == 404
+    assert api("POST", "/modelforge/model-info", {"kind": "loras", "file": "missing.safetensors", "user": {}})[0] == 404
 
 
 def test_model_browser_and_preview_routes(api, models):
@@ -128,11 +128,11 @@ def test_model_browser_and_preview_routes(api, models):
     with open(os.path.splitext(path)[0] + ".preview.png", "wb") as file:
         file.write(b"\x89PNG fake")
     models("loras", "plain.safetensors")
-    status, body = api("GET", "/diceforge/model-browser?kind=loras")
+    status, body = api("GET", "/modelforge/model-browser?kind=loras")
     assert status == 200 and [(entry["file"].replace("\\", "/"), entry["preview"]) for entry in body["files"]] == [("anime/ink.safetensors", True), ("plain.safetensors", False)]
-    assert api("GET", "/diceforge/model-preview?kind=loras&file=anime/ink.safetensors") == (200, b"\x89PNG fake")
-    assert api("GET", "/diceforge/model-preview?kind=loras&file=plain.safetensors")[0] == 404
-    assert api("GET", "/diceforge/model-browser?kind=nope")[0] == 400
+    assert api("GET", "/modelforge/model-preview?kind=loras&file=anime/ink.safetensors") == (200, b"\x89PNG fake")
+    assert api("GET", "/modelforge/model-preview?kind=loras&file=plain.safetensors")[0] == 404
+    assert api("GET", "/modelforge/model-browser?kind=nope")[0] == 400
 
 
 INK_PAGE = {
@@ -167,14 +167,14 @@ def test_browser_cards_carry_the_civitai_page(api, models, civitai, monkeypatch)
         return {**model_info.civitai_details(INK_PAGE), "details_checked": 1.0}
     monkeypatch.setattr(model_info, "civitai_model_details", details)
     models("loras", "ink.safetensors", b"ink")
-    api("GET", "/diceforge/model-info?kind=loras&file=ink.safetensors") # The lookup (faked by civitai: the version only)...
-    api("GET", "/diceforge/model-info?kind=loras&file=ink.safetensors") # ...then the page, which it lacks.
-    entry = next(item for item in api("GET", "/diceforge/model-browser?kind=loras")[1]["files"] if item["file"] == "ink.safetensors")
+    api("GET", "/modelforge/model-info?kind=loras&file=ink.safetensors") # The lookup (faked by civitai: the version only)...
+    api("GET", "/modelforge/model-info?kind=loras&file=ink.safetensors") # ...then the page, which it lacks.
+    entry = next(item for item in api("GET", "/modelforge/model-browser?kind=loras")[1]["files"] if item["file"] == "ink.safetensors")
     assert entry["tags"][:2] == ["anime", "ink"] and entry["stats"]["likes"] == 2770 and entry["creator"] == "inkmaker"
     assert entry["newer"]["name"] == "v3"
     assert entry["sha256"] == hashlib.sha256(b"ink").hexdigest() # Looked up: the browsers find duplicates by it.
     models("loras", "copy of ink.safetensors", b"ink")
-    copy = next(item for item in api("GET", "/diceforge/model-browser?kind=loras")[1]["files"] if item["file"] == "copy of ink.safetensors")
+    copy = next(item for item in api("GET", "/modelforge/model-browser?kind=loras")[1]["files"] if item["file"] == "copy of ink.safetensors")
     assert copy["sha256"] == "" # Not looked up yet.
 
 
@@ -189,9 +189,9 @@ def test_info_without_its_model_details_gets_only_those(api, models, civitai, mo
     stat = os.stat(path)
     old = {**civitai_summary(CIVITAI_VERSION), "checked": 1.0} # The version is known, its model details are not (they failed).
     write_info("loras", "old.safetensors", {"size": stat.st_size, "mtime": stat.st_mtime, "sha256": "abc", "civitai": old})
-    info = api("GET", "/diceforge/model-info?kind=loras&file=old.safetensors")[1]
+    info = api("GET", "/modelforge/model-info?kind=loras&file=old.safetensors")[1]
     assert civitai == [] and asked == [11] and info["civitai"]["tags"] == ["anime"] and info["civitai"]["model_name"] == "Ink"
-    api("GET", "/diceforge/model-info?kind=loras&file=old.safetensors")
+    api("GET", "/modelforge/model-info?kind=loras&file=old.safetensors")
     assert asked == [11] # Once.
 
 

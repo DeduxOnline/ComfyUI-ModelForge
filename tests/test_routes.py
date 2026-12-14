@@ -1,9 +1,9 @@
-# get_routes (DiceForge/routes.py): the route table of ComfyUI's server, or None outside it. A module's register_routes() does nothing
+# get_routes (ModelForge/routes.py): the route table of ComfyUI's server, or None outside it. A module's register_routes() does nothing
 # when there is none (the tests), and registers on the table when there is one.
 import sys
 import types
 
-from DiceForge.routes import get_routes
+from ModelForge.routes import get_routes
 
 
 def test_outside_the_server_there_are_no_routes(monkeypatch):

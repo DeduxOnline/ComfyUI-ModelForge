@@ -1,6 +1,6 @@
-# The settings KSampler's Auto preset sets (DiceForge/sampler_presets.py): one for each model family, with samplers and schedulers of this ComfyUI.
+# The settings KSampler's Auto preset sets (ModelForge/sampler_presets.py): one for each model family, with samplers and schedulers of this ComfyUI.
 import comfy.samplers
-from DiceForge import sampler_presets
+from ModelForge import sampler_presets
 
 
 def test_every_preset_uses_a_sampler_and_scheduler_of_this_comfyui():
@@ -13,5 +13,5 @@ def test_every_preset_uses_a_sampler_and_scheduler_of_this_comfyui():
 
 
 def test_the_route_gives_the_presets(api):
-    status, answer = api("GET", "/diceforge/sampler-presets")
+    status, answer = api("GET", "/modelforge/sampler-presets")
     assert status == 200 and answer == {"builtin": sampler_presets.BUILTIN}

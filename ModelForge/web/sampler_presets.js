@@ -9,7 +9,7 @@ import { request, toast } from "./comfy.js";
 const FIELDS = ["steps", "cfg", "sampler_name", "scheduler"];
 let presets = { builtin: [] };
 async function loadPresets() {
-  try { presets = await request("/diceforge/sampler-presets"); } catch { /* No answer: the menu offers what it had. */ }
+  try { presets = await request("/modelforge/sampler-presets"); } catch { /* No answer: the menu offers what it had. */ }
   return presets;
 }
 const widgetsOf = (node) => Object.fromEntries(FIELDS.map((name) => [name, node.widgets?.find((widget) => widget.name === name)]));
@@ -76,7 +76,7 @@ export function presetItem(node) {
 }
 
 app.registerExtension({
-  name: "DiceForge.SamplerPresets",
+  name: "ModelForge.SamplerPresets",
   setup() {
     background(loadPresets());
   },

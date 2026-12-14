@@ -1,14 +1,14 @@
-// Merges the JavaScript coverage of the end-to-end tests and reports, per file of DiceForge/web, which functions no test called.
-// The input is e2e/coverage-js/*.json, written by e2e/helpers.js while DICEFORGE_JS_COVERAGE is set: each test's V8 coverage of the
-// scripts served from /extensions/DiceForge/. A function counts as run when any test called it. Prints a table, and writes the same table
+// Merges the JavaScript coverage of the end-to-end tests and reports, per file of ModelForge/web, which functions no test called.
+// The input is e2e/coverage-js/*.json, written by e2e/helpers.js while MODELFORGE_JS_COVERAGE is set: each test's V8 coverage of the
+// scripts served from /extensions/ModelForge/. A function counts as run when any test called it. Prints a table, and writes the same table
 // (with the functions that never ran, by line) to the job summary when GITHUB_STEP_SUMMARY is set. It reports; it does not fail the job.
 const fs = require("fs");
 const path = require("path");
 
 const ROOT = path.resolve(__dirname, "..", "..");
-const WEB = path.join(ROOT, "DiceForge", "web");
+const WEB = path.join(ROOT, "ModelForge", "web");
 const INPUT = path.join(ROOT, "e2e", "coverage-js");
-const PREFIX = "/extensions/DiceForge/";
+const PREFIX = "/extensions/ModelForge/";
 
 // Every .js file of web/, so a file no test loaded shows as 0 %.
 function scriptsIn(folder) {

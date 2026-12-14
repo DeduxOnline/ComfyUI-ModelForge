@@ -74,7 +74,7 @@ export async function openCivitaiSearch({ kind = "loras", title = "LoRA", plural
 
   async function showKey() {
     try {
-      const key = await call("/diceforge/civitai/key");
+      const key = await call("/modelforge/civitai/key");
       keyButton.textContent = key.set ? "🔑 API key ✓" : "🔑 API key";
       keyButton.dataset.source = key.source ?? "";
     } catch { /* The search still works without it. */ }
@@ -84,7 +84,7 @@ export async function openCivitaiSearch({ kind = "loras", title = "LoRA", plural
     const key = (await askText("Your Civitai API key (Civitai → Account settings → API keys). It is kept in the ComfyUI user folder and only sent to Civitai. Empty removes it:", ""));
     if (key === null) return;
     try {
-      const result = await call("/diceforge/civitai/key", { method: "POST", body: JSON.stringify({ key: key.trim() }) });
+      const result = await call("/modelforge/civitai/key", { method: "POST", body: JSON.stringify({ key: key.trim() }) });
       say(result.set ? "API key saved." : "API key removed.");
     } catch (error) { say(error.message); }
     await showKey();
@@ -138,7 +138,7 @@ export async function openCivitaiSearch({ kind = "loras", title = "LoRA", plural
     const params = new URLSearchParams({ kind, query: query.value.trim(), base: baseSelect.value, sort: sort.value, nsfw: nsfw.checked ? "1" : "0" });
     if (more && next) params.set("cursor", next);
     try {
-      const result = await call(`/diceforge/civitai/search?${params}`);
+      const result = await call(`/modelforge/civitai/search?${params}`);
       if (run !== searchRun) return; // A newer search was started meanwhile.
       items = more ? [...items, ...result.items] : result.items;
       next = result.next;
@@ -150,7 +150,7 @@ export async function openCivitaiSearch({ kind = "loras", title = "LoRA", plural
   }
   async function start(item, version) {
     try {
-      const job = await call("/diceforge/civitai/download", { method: "POST", body: JSON.stringify({ kind, version_id: version.id, folder: folder.value.trim() }) });
+      const job = await call("/modelforge/civitai/download", { method: "POST", body: JSON.stringify({ kind, version_id: version.id, folder: folder.value.trim() }) });
       say(`Downloading ${job.file}…`);
       await poll();
     } catch (error) { say(error.message); }
@@ -159,7 +159,7 @@ export async function openCivitaiSearch({ kind = "loras", title = "LoRA", plural
   async function poll() {
     clearTimeout(polling);
     let jobs = [];
-    try { jobs = (await call("/diceforge/civitai/downloads")).jobs; } catch { /* Shown again on the next poll. */ }
+    try { jobs = (await call("/modelforge/civitai/downloads")).jobs; } catch { /* Shown again on the next poll. */ }
     if (!back.isConnected) return;
     jobsBox.replaceChildren(...jobs.map((job) => {
       const percent = job.total ? Math.min(100, Math.round((job.done / job.total) * 100)) : 0;
@@ -168,7 +168,7 @@ export async function openCivitaiSearch({ kind = "loras", title = "LoRA", plural
         element("span", { class: "name", title: job.file }, `${job.model}${job.version ? ` · ${job.version}` : ""} → ${job.file}`),
         ...(job.status === "downloading" ? [element("progress", { max: 100, value: percent })] : []),
         element("span", { class: "state" }, state),
-        element("button", { onclick: async () => { await api.fetchApi(`/diceforge/civitai/downloads?id=${job.id}`, { method: "DELETE" }); await poll(); } },
+        element("button", { onclick: async () => { await api.fetchApi(`/modelforge/civitai/downloads?id=${job.id}`, { method: "DELETE" }); await poll(); } },
           job.status === "downloading" ? "Stop" : "Clear"));
     }));
     let changed = false;
@@ -198,6 +198,6 @@ export async function openCivitaiSearch({ kind = "loras", title = "LoRA", plural
   document.body.append(back);
   query.focus();
   // Downloads finished before this dialog opened are not news.
-  try { for (const job of (await call("/diceforge/civitai/downloads")).jobs) if (job.status === "done") knownDone.add(job.id); } catch { /* No list yet. */ }
+  try { for (const job of (await call("/modelforge/civitai/downloads")).jobs) if (job.status === "done") knownDone.add(job.id); } catch { /* No list yet. */ }
   await Promise.all([showKey(), poll(), search()]);
 }

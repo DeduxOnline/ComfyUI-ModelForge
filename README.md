@@ -1,13 +1,13 @@
-# DiceForge
+# ModelForge
 
-[![Tests](https://github.com/DeduxOnline/ComfyUI-DiceForge/actions/workflows/tests.yml/badge.svg)](https://github.com/DeduxOnline/ComfyUI-DiceForge/actions/workflows/tests.yml)
+[![Tests](https://github.com/DeduxOnline/ComfyUI-ModelForge/actions/workflows/tests.yml/badge.svg)](https://github.com/DeduxOnline/ComfyUI-ModelForge/actions/workflows/tests.yml)
 [![Quality gate](https://sonarcloud.io/api/project_badges/measure?project=DeduxOnline_ComfyUI-DiceForge&token=5ba0aa0425a57e69209e90956cf4d0d507626169&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=DeduxOnline_ComfyUI-DiceForge)
 [![Coverage](https://sonarcloud.io/api/project_badges/measure?project=DeduxOnline_ComfyUI-DiceForge&token=5ba0aa0425a57e69209e90956cf4d0d507626169&metric=coverage)](https://sonarcloud.io/summary/new_code?id=DeduxOnline_ComfyUI-DiceForge)
 [![Bugs](https://sonarcloud.io/api/project_badges/measure?project=DeduxOnline_ComfyUI-DiceForge&token=5ba0aa0425a57e69209e90956cf4d0d507626169&metric=bugs)](https://sonarcloud.io/summary/new_code?id=DeduxOnline_ComfyUI-DiceForge)
 [![Vulnerabilities](https://sonarcloud.io/api/project_badges/measure?project=DeduxOnline_ComfyUI-DiceForge&token=5ba0aa0425a57e69209e90956cf4d0d507626169&metric=vulnerabilities)](https://sonarcloud.io/summary/new_code?id=DeduxOnline_ComfyUI-DiceForge)
 [![Duplicated lines](https://sonarcloud.io/api/project_badges/measure?project=DeduxOnline_ComfyUI-DiceForge&token=5ba0aa0425a57e69209e90956cf4d0d507626169&metric=duplicated_lines_density)](https://sonarcloud.io/summary/new_code?id=DeduxOnline_ComfyUI-DiceForge)
 
-**Tools for model files in ComfyUI.** DiceForge has no nodes of its own: it adds tools to ComfyUI's right-click menus, for ComfyUI's nodes and other packs'. [Model browsers](#model-browsers) with Civitai previews and downloads, [Model info](#model-info) and a [KSampler preset](#ksampler-preset).
+**Tools for model files in ComfyUI.** ModelForge has no nodes of its own: it adds tools to ComfyUI's right-click menus, for ComfyUI's nodes and other packs'. [Model browsers](#model-browsers) with Civitai previews and downloads, [Model info](#model-info) and a [KSampler preset](#ksampler-preset).
 
 Its nodes moved to their own packs: the prompt nodes and tools to [TagForge](https://github.com/DeduxOnline/ComfyUI-TagForge), image sizes, Random Image and Variation Seed to [ResolutionForge](https://github.com/DeduxOnline/ComfyUI-ResolutionForge).
 
@@ -19,26 +19,26 @@ Its nodes moved to their own packs: the prompt nodes and tools to [TagForge](htt
 
 ## Installation
 
-**ComfyUI Manager:** open *Manager → Custom Nodes Manager*, search for **DiceForge**, click *Install* and restart ComfyUI.
+**ComfyUI Manager:** open *Manager → Custom Nodes Manager*, search for **ModelForge**, click *Install* and restart ComfyUI.
 
 **comfy-cli:**
 
 ```sh
-comfy node install comfyui-diceforge
+comfy node install comfyui-modelforge
 ```
 
 **git:** clone the repository into `custom_nodes` and restart ComfyUI:
 
 ```sh
 cd ComfyUI/custom_nodes
-git clone https://github.com/DeduxOnline/ComfyUI-DiceForge.git
+git clone https://github.com/DeduxOnline/ComfyUI-ModelForge.git
 ```
 
-The nodes and the frontend are in the `DiceForge` subfolder; the repository's own `__init__.py` loads them, so the whole repository goes into `custom_nodes`. Only one copy may be in `custom_nodes`: two would register the same routes twice. Your Model info and Civitai key are in `ComfyUI/user/DiceForge`, so they stay.
+The routes and the frontend are in the `ModelForge` subfolder; the repository's own `__init__.py` loads them, so the whole repository goes into `custom_nodes`. Only one copy may be in `custom_nodes`: two would register the same routes twice. Your Model info and Civitai key are in `ComfyUI/user/DiceForge`, so they stay.
 
-Every version is listed in [CHANGELOG.md](CHANGELOG.md) and released on [GitHub](https://github.com/DeduxOnline/ComfyUI-DiceForge/releases) and the [ComfyUI Registry](https://registry.comfy.org); ComfyUI Manager shows when an update is out.
+Every version is listed in [CHANGELOG.md](CHANGELOG.md) and released on [GitHub](https://github.com/DeduxOnline/ComfyUI-ModelForge/releases) and the [ComfyUI Registry](https://registry.comfy.org); ComfyUI Manager shows when an update is out.
 
-**Requirements:** ComfyUI 0.38.0 or newer, with its frontend 1.53.6 or newer. ComfyUI Manager and the Registry don't offer DiceForge to an older ComfyUI.
+**Requirements:** ComfyUI 0.38.0 or newer, with its frontend 1.53.6 or newer. ComfyUI Manager and the Registry don't offer ModelForge to an older ComfyUI.
 
 ### KSampler preset
 
@@ -79,10 +79,10 @@ Right-click a node with a model list and the menu offers the browser for its kin
 
 Right-click **Load LoRA** (or another node with a LoRA list) and choose **Browse LoRAs**. It shows your LoRAs as cards, with the same Civitai data as [Model info](#model-info):
 
-- a **preview**: an image saved next to the LoRA (`name.preview.png`, `name.png`, `.jpg`, `.webp`, as Civitai Helper and LoRA Manager save them) or else the first Civitai image (blurred if Civitai rates it R or higher, until clicked; the **Blur NSFW** switch in the toolbar, also in ComfyUI's settings under *DiceForge → Browsers*, turns the blur off everywhere). A video doesn't play by itself: **▶** plays it;
+- a **preview**: an image saved next to the LoRA (`name.preview.png`, `name.png`, `.jpg`, `.webp`, as Civitai Helper and LoRA Manager save them) or else the first Civitai image (blurred if Civitai rates it R or higher, until clicked; the **Blur NSFW** switch in the toolbar, also in ComfyUI's settings under *ModelForge → Browsers*, turns the blur off everywhere). A video doesn't play by itself: **▶** plays it;
 - the **name** (yours from Model info, or the Civitai model and version), the file, its size, the **base model** and the **trigger words** (click one to copy it; your own trigger words from Model info come first);
 - from the model's Civitai page: 👍 likes, ⬇ downloads, ⚡ tips and 💬 comments, **🆕 v3** when a newer version than yours is out (it links to that version), the creator and the date of the newest version, and the **tags** (a click on one shows only the LoRAs with that tag, a second click shows all again);
-- **batch actions**: Ctrl+click (⌘ on a Mac) picks cards, Shift+click picks every card between the last picked one and this one, and **☐ Select** lets plain clicks pick. The bar above the cards then works on all picked ones: **★ Star**, **☆ Unstar**, **⇄ Move…**, **🗑 Delete** (one confirmation), **Pick all shown** (the search and filters apply), **✕ Clear** (or Escape). Dragging a picked card onto a folder moves every picked one. **↶ Undo** after a rename, move or delete takes it back: deleted models wait in a `.diceforge_trash` folder next to the model folder (`models/.diceforge_trash`, the last 10; emptied when ComfyUI starts, so the space comes back; a model folder whose parent can't take the trash, on another drive or a read-only one, deletes at once, without undo). Each file is done in turn; any that fail are named at the end, the others are done;
+- **batch actions**: Ctrl+click (⌘ on a Mac) picks cards, Shift+click picks every card between the last picked one and this one, and **☐ Select** lets plain clicks pick. The bar above the cards then works on all picked ones: **★ Star**, **☆ Unstar**, **⇄ Move…**, **🗑 Delete** (one confirmation), **Pick all shown** (the search and filters apply), **✕ Clear** (or Escape). Dragging a picked card onto a folder moves every picked one. **↶ Undo** after a rename, move or delete takes it back: deleted models wait in a `.modelforge_trash` folder next to the model folder (`models/.modelforge_trash`, the last 10; emptied when ComfyUI starts, so the space comes back; a model folder whose parent can't take the trash, on another drive or a read-only one, deletes at once, without undo). Each file is done in turn; any that fail are named at the end, the others are done;
 - **Right-click** a card for everything its buttons do and more: Use, Info, look up, ★, copy the file name, pick, compare, rename, move, delete.
 - **⧉ Duplicates**: the same file under other names, found by its hash (known once looked up; **Look up all** hashes every file). The card says which file it is the same as; the button shows only the copies, side by side.
 - **⇆ Compare**: two picked cards (or a card and its copy, from its menu) side by side, with what differs marked: name, size, base model, trigger words, your settings, tags, counts, creator.
@@ -145,7 +145,7 @@ The browsers are offered for every node whose list holds model files, whatever t
 
 ### Tests
 
-Two test suites, next to `DiceForge` (not copied into ComfyUI). Both need a ComfyUI checkout with its Python packages installed, and never touch your own ComfyUI folders.
+Two test suites, next to `ModelForge` (not copied into ComfyUI). Both need a ComfyUI checkout with its Python packages installed, and never touch your own ComfyUI folders.
 
 #### Unit tests
 
@@ -158,7 +158,7 @@ Some test files check the project itself: `test_event_loop.py` (no route touches
 They run inside a real ComfyUI checkout, on the CPU, with [pytest](https://pytest.org) and Hypothesis:
 
 ```sh
-cd ComfyUI-DiceForge
+cd ComfyUI-ModelForge
 pip install pytest hypothesis   # in ComfyUI's Python environment
 COMFYUI_PATH=/path/to/ComfyUI python -m pytest tests
 ```
@@ -169,21 +169,21 @@ Without `COMFYUI_PATH`, the tests look for `ComfyUI` next to this repository. Th
 
 #### End-to-end tests
 
-The `e2e` folder has end-to-end tests with [Playwright](https://playwright.dev): they start a real ComfyUI with DiceForge and drive it like a user would.
+The `e2e` folder has end-to-end tests with [Playwright](https://playwright.dev): they start a real ComfyUI with ModelForge and drive it like a user would.
 
 - **Routes** (`api.spec.js`, no browser): the server routes of Model info and the model browsers on a real ComfyUI.
 - **Robustness on the real server** (`robustness.spec.js`, no browser): junk requests to every route and names that try to reach outside the model folders.
 - **Browser** (`ui-models.spec.js`, `ui-nodes.spec.js`, in both node designs): Model info and **Use these settings**, every model browser, and the KSampler preset.
-- **ComfyUI as DiceForge uses it** (`contract.spec.js`, in both designs): the ComfyUI internals the frontend relies on, each test naming one and the files that use it: the margin and sizing of DOM widgets in the classic canvas, the rows and body of a node in Nodes 2.0, the extension hooks (node menus, loading a workflow), the run events, the call that queues a run (`api.queuePrompt`), the settings. On the weekly run against ComfyUI master, a failure here says what an update changed.
+- **ComfyUI as ModelForge uses it** (`contract.spec.js`, in both designs): the ComfyUI internals the frontend relies on, each test naming one and the files that use it: the margin and sizing of DOM widgets in the classic canvas, the rows and body of a node in Nodes 2.0, the extension hooks (node menus, loading a workflow), the run events, the call that queues a run (`api.queuePrompt`), the settings. On the weekly run against ComfyUI master, a failure here says what an update changed.
 
 ```sh
-cd ComfyUI-DiceForge/e2e
+cd ComfyUI-ModelForge/e2e
 npm install
 npx playwright install chromium
 COMFYUI_PATH=/path/to/ComfyUI npm test          # PowerShell: $env:COMFYUI_PATH="C:\ComfyUI"; npm test
 ```
 
-`e2e/server.js` makes a temporary ComfyUI base folder (`--base-directory`, in the system temp folder, deleted afterwards) with a link to this repository's `DiceForge` folder and small test files (stand-in model files, wildcards, images), starts a small stand-in for Civitai, the tag lists, Danbooru and e621 on the local machine (the tests never go online; DiceForge reads their addresses from `DICEFORGE_CIVITAI_URL`, `DICEFORGE_CIVITAI_API`, `DICEFORGE_TAGS_URL`, `DICEFORGE_DANBOORU_URL` and `DICEFORGE_E621_URL`), and runs ComfyUI on the CPU at port 8199, one per worker: `DICEFORGE_E2E_WORKERS` sets how many run side by side (1 by default; CI runs 2), and worker *n* uses the port 8199 + 2n and a folder of its own under the temp folder (`DICEFORGE_E2E_BASE` picks another). `COMFYUI_PYTHON` picks the Python that runs ComfyUI (by default its `venv`/`.venv`, the portable build's `python_embeded`, or `python` from the PATH), `DICEFORGE_E2E_PORT` another first port (the Civitai stand-in uses the next one). `npm run test:api` runs only the tests without a browser; `npx playwright test ui-prompts.spec.js` runs one file. A run takes about 6 minutes; after a failure, `npx playwright show-report report` shows screenshots and traces.
+`e2e/server.js` makes a temporary ComfyUI base folder (`--base-directory`, in the system temp folder, deleted afterwards) with a link to this repository's `ModelForge` folder and small test files (stand-in model files, wildcards, images), starts a small stand-in for Civitai, the tag lists, Danbooru and e621 on the local machine (the tests never go online; ModelForge reads their addresses from `MODELFORGE_CIVITAI_URL`, `MODELFORGE_CIVITAI_API`, `MODELFORGE_TAGS_URL`, `MODELFORGE_DANBOORU_URL` and `MODELFORGE_E621_URL`), and runs ComfyUI on the CPU at port 8199, one per worker: `MODELFORGE_E2E_WORKERS` sets how many run side by side (1 by default; CI runs 2), and worker *n* uses the port 8199 + 2n and a folder of its own under the temp folder (`MODELFORGE_E2E_BASE` picks another). `COMFYUI_PYTHON` picks the Python that runs ComfyUI (by default its `venv`/`.venv`, the portable build's `python_embeded`, or `python` from the PATH), `MODELFORGE_E2E_PORT` another first port (the Civitai stand-in uses the next one). `npm run test:api` runs only the tests without a browser; `npx playwright test ui-prompts.spec.js` runs one file. A run takes about 6 minutes; after a failure, `npx playwright show-report report` shows screenshots and traces.
 
 #### Agents
 
@@ -194,7 +194,7 @@ The automated tests check what they were written for. For the rest, `.claude/age
 | Agent | What it does | When | Its tools |
 |---|---|---|---|
 | `reviewer` | Reviews a change before it is pushed: what would make CI red, bugs, both designs, Sonar's rules, tests and docs that should come with it. | Before every push. | `.github/scripts/review_checks.py` |
-| `comfy-watcher` | Compares the tested ComfyUI with a newer one: what changed in the parts DiceForge relies on, and what breaks. | A new ComfyUI or frontend release; a red weekly run against master. | `e2e/contract.spec.js`, `e2e/qa/internals.js`, `COMFYUI_REF=… e2e/qa/setup.sh` |
+| `comfy-watcher` | Compares the tested ComfyUI with a newer one: what changed in the parts ModelForge relies on, and what breaks. | A new ComfyUI or frontend release; a red weekly run against master. | `e2e/contract.spec.js`, `e2e/qa/internals.js`, `COMFYUI_REF=… e2e/qa/setup.sh` |
 | `security` | Goes through the routes, file handling, downloads and the text the frontend shows, and tries the attacks on the local test server. | After changes to routes, files or downloads; before a release. | `.github/scripts/security_scan.py --inventory` |
 | `docs` | Checks that the README and CHANGELOG say what the code does; fixes them and makes the screenshots again when asked. | After features; before a release. | `tests/test_docs.py`, `e2e/screenshots.spec.js` |
 
@@ -203,7 +203,7 @@ The tools work without the agents too:
 ```sh
 e2e/qa/setup.sh                      # once per machine: ComfyUI at the tested version next to this repository, its packages, the e2e packages, Chromium
 e2e/qa/serve.sh start                # the e2e server in the background (e2e/qa/serve.sh stop to stop it)
-node e2e/qa/internals.js             # where the ComfyUI internals DiceForge relies on are in its frontend build
+node e2e/qa/internals.js             # where the ComfyUI internals ModelForge relies on are in its frontend build
 python .github/scripts/review_checks.py origin/main   # the checks of what is not pushed yet
 python .github/scripts/security_scan.py --inventory   # never-allowed code, and every route, file change and request
 ```
@@ -211,18 +211,18 @@ python .github/scripts/security_scan.py --inventory   # never-allowed code, and 
 
 #### On GitHub
 
-GitHub Actions (`.github/workflows/tests.yml`) checks the workflow files with [actionlint](https://github.com/rhysd/actionlint) and runs both suites on every push to `main` and every pull request (the end-to-end tests in four jobs at once, two workers each, every worker with its own ComfyUI: API and the sampler preset, models, robustness, the ComfyUI contract), on Linux and the CPU, with the ComfyUI version the tests were written with (pinned in the workflow). A push or pull request that changes nothing in `DiceForge`, `e2e` or the workflow itself (only the docs or the unit tests, say) runs the unit tests alone. A weekly run tests against ComfyUI's latest `master`, to see early when a ComfyUI update breaks something, and *Run workflow* on the Actions page can test any ComfyUI commit, branch or tag. When end-to-end tests fail, the run keeps the Playwright report (screenshots and traces) as a `playwright-report-<job>` artifact.
+GitHub Actions (`.github/workflows/tests.yml`) checks the workflow files with [actionlint](https://github.com/rhysd/actionlint) and runs both suites on every push to `main` and every pull request (the end-to-end tests in four jobs at once, two workers each, every worker with its own ComfyUI: API and the sampler preset, models, robustness, the ComfyUI contract), on Linux and the CPU, with the ComfyUI version the tests were written with (pinned in the workflow). A push or pull request that changes nothing in `ModelForge`, `e2e` or the workflow itself (only the docs or the unit tests, say) runs the unit tests alone. A weekly run tests against ComfyUI's latest `master`, to see early when a ComfyUI update breaks something, and *Run workflow* on the Actions page can test any ComfyUI commit, branch or tag. When end-to-end tests fail, the run keeps the Playwright report (screenshots and traces) as a `playwright-report-<job>` artifact.
 
 
 Dependabot (`.github/dependabot.yml`) opens a weekly pull request when a GitHub Action of the workflows or an end-to-end test tool has a new version; the tests run on it like on any pull request.
 
 #### Code analysis (SonarQube Cloud)
 
-The unit tests also measure which lines of `DiceForge` they run (pytest-cov, `coverage.xml`), and GitHub Actions sends the code and that coverage to [SonarQube Cloud](https://sonarcloud.io) (settings in `sonar-project.properties`), which reports bugs, vulnerabilities, duplications and coverage for every push and pull request. To set it up in a fork: import the repository in your SonarQube Cloud organization, turn off *Automatic Analysis* (Administration → Analysis Method), put your organization and project key in `sonar-project.properties`, and add a token from My Account → Security as the `SONAR_TOKEN` secret of the GitHub repository. Without the secret the scan step is skipped. After the scan, `.github/scripts/sonar_summary.py` puts the Quality Gate, the measures, every open issue and every security hotspot on the run's summary page on GitHub (and in its log), so they can be read without opening SonarQube Cloud; a failed Quality Gate fails the unit tests job (results that can't be read don't). Locally: `COMFYUI_PATH=/path/to/ComfyUI python -m pytest tests --cov=DiceForge --cov-report=term`.
+The unit tests also measure which lines of `ModelForge` they run (pytest-cov, `coverage.xml`), and GitHub Actions sends the code and that coverage to [SonarQube Cloud](https://sonarcloud.io) (settings in `sonar-project.properties`), which reports bugs, vulnerabilities, duplications and coverage for every push and pull request. To set it up in a fork: import the repository in your SonarQube Cloud organization, turn off *Automatic Analysis* (Administration → Analysis Method), put your organization and project key in `sonar-project.properties`, and add a token from My Account → Security as the `SONAR_TOKEN` secret of the GitHub repository. Without the secret the scan step is skipped. After the scan, `.github/scripts/sonar_summary.py` puts the Quality Gate, the measures, every open issue and every security hotspot on the run's summary page on GitHub (and in its log), so they can be read without opening SonarQube Cloud; a failed Quality Gate fails the unit tests job (results that can't be read don't). Locally: `COMFYUI_PATH=/path/to/ComfyUI python -m pytest tests --cov=ModelForge --cov-report=term`.
 
 ### Releasing
 
-1. Under `## [Unreleased]` in [CHANGELOG.md](CHANGELOG.md), list what changed; then rename it to `## [x.y.z] - date` (with a new empty `[Unreleased]` above it) and set the same version in `pyproject.toml` and `DiceForge/__init__.py` (`tests/test_release.py` checks they agree).
+1. Under `## [Unreleased]` in [CHANGELOG.md](CHANGELOG.md), list what changed; then rename it to `## [x.y.z] - date` (with a new empty `[Unreleased]` above it) and set the same version in `pyproject.toml` and `ModelForge/__init__.py` (`tests/test_release.py` checks they agree).
 2. Commit, push, and when the tests are green, tag it: `git tag vx.y.z && git push origin vx.y.z`.
 3. The *Release* workflow runs the tests again, makes the GitHub release with that version's changelog section as its notes, and publishes the pack to the ComfyUI Registry.
 

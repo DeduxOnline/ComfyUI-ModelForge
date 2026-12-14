@@ -1,5 +1,5 @@
-# The security checks of DiceForge's code (.github/scripts/security_scan.py, the start of the security agent): what is never allowed in the
-# frontend and the Python, the exceptions with their reasons, and the inventory of routes, file changes and requests. DiceForge itself must pass.
+# The security checks of ModelForge's code (.github/scripts/security_scan.py, the start of the security agent): what is never allowed in the
+# frontend and the Python, the exceptions with their reasons, and the inventory of routes, file changes and requests. ModelForge itself must pass.
 import ast
 import importlib.util
 import pathlib
@@ -17,7 +17,7 @@ spec.loader.exec_module(security_scan)
     'element("a", { href: url, target: "_blank" }, "link")', 'element("a", { href: url, target: "_blank", rel: "nofollow" }, "link")',
 ])
 def test_frontend_lines_that_are_never_allowed(line):
-    assert len(security_scan.js_findings("DiceForge/web/x.js", line)) == 1
+    assert len(security_scan.js_findings("ModelForge/web/x.js", line)) == 1
 
 
 @pytest.mark.parametrize("line", [
@@ -26,14 +26,14 @@ def test_frontend_lines_that_are_never_allowed(line):
     "const values = retrieval(text);",
 ])
 def test_frontend_lines_that_are_fine(line):
-    assert security_scan.js_findings("DiceForge/web/x.js", line) == []
+    assert security_scan.js_findings("ModelForge/web/x.js", line) == []
 
 
 def test_an_exception_holds_only_where_it_was_given(monkeypatch):
-    monkeypatch.setattr(security_scan, "ALLOWED", [("DiceForge/web/given.js", "layer.innerHTML = colored(", "a test's own")])
+    monkeypatch.setattr(security_scan, "ALLOWED", [("ModelForge/web/given.js", "layer.innerHTML = colored(", "a test's own")])
     line = "  layer.innerHTML = colored(text, names);"
-    assert security_scan.js_findings("DiceForge/web/given.js", line) == []
-    assert len(security_scan.js_findings("DiceForge/web/other.js", line)) == 1
+    assert security_scan.js_findings("ModelForge/web/given.js", line) == []
+    assert len(security_scan.js_findings("ModelForge/web/other.js", line)) == 1
 
 
 def test_every_exception_still_names_a_real_line():
@@ -75,7 +75,7 @@ d = yaml.load(file, Loader=yaml.FullLoader)
 
 def test_the_inventory_lists_routes_file_changes_and_requests():
     code = '''
-@routes.post("/diceforge/thing")
+@routes.post("/modelforge/thing")
 async def save_thing(request):
     os.remove(path)
     target.replace(other)
@@ -88,12 +88,12 @@ async def save_thing(request):
         pass
 '''
     routes, writes, network = security_scan.inventory("x.py", code, ast.parse(code))
-    assert [(method, route, handler) for _, _, method, route, handler in routes] == [("POST", "/diceforge/thing", "save_thing")]
+    assert [(method, route, handler) for _, _, method, route, handler in routes] == [("POST", "/modelforge/thing", "save_thing")]
     assert [code for _, _, function, code in writes if function == "save_thing"] == ['os.remove(path)', 'target.replace(other)', 'open(path, "w")']
     assert [code for *_, code in network] == ["aiohttp.ClientSession()"]
 
 
-def test_diceforge_passes():
+def test_modelforge_passes():
     found, lists = security_scan.scan()
     assert found == []
     assert len(lists["routes"]) > 10 and lists["writes"] and lists["network"]

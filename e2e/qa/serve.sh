@@ -3,10 +3,10 @@
 # QA tools: e2e/qa/serve.sh start | stop | status. Its log: e2e/qa/out/server.log.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-PORT="${DICEFORGE_E2E_PORT:-8199}"
+PORT="${MODELFORGE_E2E_PORT:-8199}"
 LOG=qa/out/server.log
 PID=qa/out/server.pid
-ready() { curl -sf -o /dev/null "http://127.0.0.1:$PORT/diceforge/sampler-presets"; }
+ready() { curl -sf -o /dev/null "http://127.0.0.1:$PORT/modelforge/sampler-presets"; }
 
 case "${1:-start}" in
   start)

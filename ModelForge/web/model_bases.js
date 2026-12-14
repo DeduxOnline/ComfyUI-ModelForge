@@ -26,7 +26,7 @@ async function fetchBases(items) {
   if (!missing.length) return;
   missing.forEach(({ kind, file }) => bases.set(`${kind}|${file}`, { base: bases.get(`${kind}|${file}`)?.base ?? null, time: now }));
   try {
-    const response = await api.fetchApi("/diceforge/model-bases", { method: "POST", body: JSON.stringify({ items: missing }) });
+    const response = await api.fetchApi("/modelforge/model-bases", { method: "POST", body: JSON.stringify({ items: missing }) });
     const found = (await response.json()).bases;
     missing.forEach(({ kind, file }, index) => bases.set(`${kind}|${file}`, { base: found[index] ?? null, time: now }));
   } catch { /* No answer: no warnings. */ }

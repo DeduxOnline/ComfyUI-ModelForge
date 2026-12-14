@@ -6,7 +6,7 @@ import { dateText, statsChips } from "./civitai_meta.js";
 import { applySettings, settingsOf } from "./apply_settings.js";
 
 // "Model info" in the node menu, for every node with a model file picked in a list (Load Checkpoint, Load Diffusion Model, Load LoRA, Load VAE,
-// Load CLIP and the DiceForge loaders): a dialog like rgthree's LoRA info, with the file's sha256, what Civitai knows about it, and your own notes.
+// Load CLIP and the ModelForge loaders): a dialog like rgthree's LoRA info, with the file's sha256, what Civitai knows about it, and your own notes.
 
 // Model kind of a widget, by its name, and whether its value looks like a model file.
 const KIND_BY_WIDGET = [
@@ -71,7 +71,7 @@ async function openModelInfo(kind, file) {
   document.addEventListener("keydown", onKey);
   document.body.append(back);
   const load = async (refresh) => {
-    const response = await api.fetchApi(`/diceforge/model-info?kind=${encodeURIComponent(kind)}&file=${encodeURIComponent(file)}${refresh ? "&refresh=1" : ""}`);
+    const response = await api.fetchApi(`/modelforge/model-info?kind=${encodeURIComponent(kind)}&file=${encodeURIComponent(file)}${refresh ? "&refresh=1" : ""}`);
     if (!response.ok) throw new Error(await response.text());
     return response.json();
   };
@@ -168,7 +168,7 @@ function render(panel, info, close, load) {
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => {
       const values = Object.fromEntries(Object.entries(fields).map(([key, input]) => [key, input.value]));
-      api.fetchApi("/diceforge/model-info", { method: "POST", body: JSON.stringify({ kind: info.kind, file: info.file, user: values }) });
+      api.fetchApi("/modelforge/model-info", { method: "POST", body: JSON.stringify({ kind: info.kind, file: info.file, user: values }) });
     }, 400);
   };
   const edit = (key, placeholder, multiline) => {
@@ -212,7 +212,7 @@ function render(panel, info, close, load) {
 }
 
 app.registerExtension({
-  name: "DiceForge.ModelInfo",
+  name: "ModelForge.ModelInfo",
   getNodeMenuItems(node) {
     return modelWidgets(node).map(({ kind, file }) => ({ content: `Model info: ${file.split(/[\\/]/).pop()}`, callback: () => openModelInfo(kind, file) }));
   },

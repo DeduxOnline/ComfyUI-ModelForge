@@ -1,4 +1,4 @@
-// Shared helpers of the DiceForge frontend extensions: building elements, adding a stylesheet once, and starting async steps in the background.
+// Shared helpers of the ModelForge frontend extensions: building elements, adding a stylesheet once, and starting async steps in the background.
 export function element(tag, attributes = {}, ...children) {
   const node = document.createElement(tag);
   for (const [key, value] of Object.entries(attributes)) {
@@ -33,9 +33,9 @@ export function addStyleOnce(id, css) {
   document.head.append(style);
 }
 // Runs an async step without awaiting it; a failure (the server not answering...) is logged instead of being an unhandled rejection. Returns nothing.
-export const background = (step) => { Promise.resolve(step).catch((error) => console.error("[DiceForge]", error)); };
+export const background = (step) => { Promise.resolve(step).catch((error) => console.error("[ModelForge]", error)); };
 // Questions in ComfyUI's own dialogs: the browser's confirm() and prompt() don't show everywhere (ComfyUI Desktop has no prompt(), and some
-// embedded browsers answer them at once, unseen); they stay the fallback on a ComfyUI without its dialogs. The dialog is raised over the DiceForge
+// embedded browsers answer them at once, unseen); they stay the fallback on a ComfyUI without its dialogs. The dialog is raised over the ModelForge
 // windows (z-index 10000), and while it is open they leave the keys to it (asking()): Escape closes it, not the window under it.
 let questions = 0;
 export const asking = () => questions > 0;
@@ -69,11 +69,11 @@ async function ask(kind, options, fallback) {
 }
 // true when confirmed (type "delete" makes its button a delete button).
 export async function askConfirm(message, type = "default") {
-  return (await ask("confirm", { title: "DiceForge", message, type }, () => window.confirm(message))) === true;
+  return (await ask("confirm", { title: "ModelForge", message, type }, () => window.confirm(message))) === true;
 }
 // The text typed, or null when cancelled.
 export async function askText(message, defaultValue = "") {
-  const answer = await ask("prompt", { title: "DiceForge", message, defaultValue }, () => window.prompt(message, defaultValue));
+  const answer = await ask("prompt", { title: "ModelForge", message, defaultValue }, () => window.prompt(message, defaultValue));
   return typeof answer === "string" ? answer : null;
 }
 // The height of a panel's content: from its first shown child's top to its last one's bottom, with its padding and border. Not its scrollHeight:

@@ -7,7 +7,7 @@ import shutil
 import subprocess
 import pytest
 
-WEB = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "DiceForge", "web")
+WEB = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "ModelForge", "web")
 
 
 def js_source(file, *names):

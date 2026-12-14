@@ -1,5 +1,5 @@
-# Test setup: the DiceForge nodes run inside ComfyUI (folder_paths, comfy_api, nodes), so the tests import a real ComfyUI checkout. Set COMFYUI_PATH to
-# its folder, or keep this repository next to it (../ComfyUI) or inside its custom_nodes. Everything DiceForge writes (model info, keys) goes to a temporary folder instead of ComfyUI's user and output folders, and the model and wildcard folders the tests use are
+# Test setup: the ModelForge nodes run inside ComfyUI (folder_paths, comfy_api, nodes), so the tests import a real ComfyUI checkout. Set COMFYUI_PATH to
+# its folder, or keep this repository next to it (../ComfyUI) or inside its custom_nodes. Everything ModelForge writes (model info, keys) goes to a temporary folder instead of ComfyUI's user and output folders, and the model and wildcard folders the tests use are
 # temporary too, so the tests never touch your ComfyUI.
 import asyncio
 import json as json_module
@@ -23,10 +23,10 @@ def find_comfyui():
 
 COMFYUI = find_comfyui()
 if COMFYUI is None:
-    pytest.exit("DiceForge tests need a ComfyUI checkout: set COMFYUI_PATH to its folder (the one with main.py), for example\n"
+    pytest.exit("ModelForge tests need a ComfyUI checkout: set COMFYUI_PATH to its folder (the one with main.py), for example\n"
                 "  COMFYUI_PATH=~/ComfyUI python -m pytest tests", returncode=4)
 sys.path[:0] = [COMFYUI, REPO]
-TEMP = tempfile.mkdtemp(prefix="diceforge-tests-")
+TEMP = tempfile.mkdtemp(prefix="modelforge-tests-")
 
 # ComfyUI reads its command line when comfy.cli_args is first imported: --cpu, so the tests run without a GPU.
 _argv = sys.argv
@@ -39,14 +39,14 @@ import comfy.cli_args  # noqa: E402,F401
 sys.argv = _argv
 import folder_paths  # noqa: E402
 
-folder_paths.set_user_directory(os.path.join(TEMP, "user")) # Before DiceForge is imported: its memory and info folders are set at import.
+folder_paths.set_user_directory(os.path.join(TEMP, "user")) # Before ModelForge is imported: its memory and info folders are set at import.
 folder_paths.set_output_directory(os.path.join(TEMP, "output"))
 folder_paths.set_input_directory(os.path.join(TEMP, "input"))
 for kind in ("checkpoints", "loras", "vae", "diffusion_models", "text_encoders", "embeddings"):
     folder_paths.folder_names_and_paths[kind] = ([os.path.join(TEMP, "models", kind)], folder_paths.supported_pt_extensions)
     os.makedirs(os.path.join(TEMP, "models", kind), exist_ok=True)
 
-import DiceForge  # noqa: E402,F401  (the package, as ComfyUI loads it: every node module and its server routes)
+import ModelForge  # noqa: E402,F401  (the package, as ComfyUI loads it: every node module and its server routes)
 
 
 # Property-based tests (Hypothesis): many generated inputs per test. Profiles: "default" (random examples, a different search each run), "ci" (the
@@ -67,12 +67,12 @@ def pytest_sessionfinish(session, exitstatus):
 @pytest.fixture(autouse=True)
 def offline_civitai(monkeypatch, tmp_path):
     """No test goes online: Civitai is a closed local port unless a test starts the stand-in (civitai_server). No API key, no downloads left over."""
-    from DiceForge import model_info, model_manager
+    from ModelForge import model_info, model_manager
     monkeypatch.setattr(model_manager, "CIVITAI_API", "http://127.0.0.1:9/api/v1")
     monkeypatch.setattr(model_info, "CIVITAI_MODEL", "http://127.0.0.1:9/api/v1/models/{}")
     monkeypatch.setattr(model_info, "CIVITAI_BY_HASH", "http://127.0.0.1:9/api/v1/model-versions/by-hash/{}") # Model info's lookup too.
     monkeypatch.setattr(model_manager, "KEY_FILE", str(tmp_path / "civitai.json"))
-    for variable in ("CIVITAI_API_KEY", "DICEFORGE_CIVITAI_KEY"):
+    for variable in ("CIVITAI_API_KEY", "MODELFORGE_CIVITAI_KEY"):
         monkeypatch.delenv(variable, raising=False)
     for variable in ("NO_PROXY", "no_proxy"):
         monkeypatch.setenv(variable, ",".join(filter(None, ["127.0.0.1", "localhost", os.environ.get(variable)])))
@@ -109,11 +109,11 @@ def models(tmp_path, monkeypatch):
 
 @pytest.fixture
 def api():
-    """The DiceForge server routes on a test server: api(method, path, json=...) returns (status, body): JSON, text or bytes. data=... sends a raw
+    """The ModelForge server routes on a test server: api(method, path, json=...) returns (status, body): JSON, text or bytes. data=... sends a raw
     body instead (text or bytes, for requests that aren't JSON)."""
     from aiohttp import web
     from aiohttp.test_utils import TestClient, TestServer
-    from DiceForge import model_info, model_manager, sampler_presets
+    from ModelForge import model_info, model_manager, sampler_presets
 
     routes = web.RouteTableDef()
     fake_server = types.ModuleType("server")

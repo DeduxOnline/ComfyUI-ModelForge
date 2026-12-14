@@ -5,7 +5,7 @@ import os
 import re
 import pytest
 from hypothesis import given, settings, strategies as st
-from DiceForge import model_info
+from ModelForge import model_info
 scaled = lambda count: max(1, count * settings.default.max_examples // 200) # Explicit budgets follow the profile (thorough: 15 times).
 
 
@@ -30,12 +30,12 @@ def test_damaged_model_info_is_ignored_where_it_is_wrong(info, models):
 
 
 # Junk requests: every route answers 4xx (with a message) or 2xx, never a server error.
-ROUTES = [("POST", "/diceforge/model-bases"), ("POST", "/diceforge/model-info"), ("GET", "/diceforge/model-info?kind=loras&file=nope"),
-          ("GET", "/diceforge/model-info?kind=x&file=y"), ("GET", "/diceforge/model-browser?kind=nope"), ("GET", "/diceforge/model-preview?kind=loras&file=../../x"),
-          ("POST", "/diceforge/models/rename"), ("DELETE", "/diceforge/models/file?kind=loras&file=../x"), ("DELETE", "/diceforge/models/file"),
-          ("POST", "/diceforge/civitai/download"), ("POST", "/diceforge/civitai/key"), ("GET", "/diceforge/civitai/key"), ("GET", "/diceforge/civitai/downloads"),
-          ("DELETE", "/diceforge/civitai/downloads?id=x"), ("POST", "/diceforge/model-favorite"), ("GET", "/diceforge/sampler-presets"),
-          ("GET", "/diceforge/civitai/search?kind=embeddings&query=%00&sort=Nope"), ("POST", "/diceforge/models/restore")]
+ROUTES = [("POST", "/modelforge/model-bases"), ("POST", "/modelforge/model-info"), ("GET", "/modelforge/model-info?kind=loras&file=nope"),
+          ("GET", "/modelforge/model-info?kind=x&file=y"), ("GET", "/modelforge/model-browser?kind=nope"), ("GET", "/modelforge/model-preview?kind=loras&file=../../x"),
+          ("POST", "/modelforge/models/rename"), ("DELETE", "/modelforge/models/file?kind=loras&file=../x"), ("DELETE", "/modelforge/models/file"),
+          ("POST", "/modelforge/civitai/download"), ("POST", "/modelforge/civitai/key"), ("GET", "/modelforge/civitai/key"), ("GET", "/modelforge/civitai/downloads"),
+          ("DELETE", "/modelforge/civitai/downloads?id=x"), ("POST", "/modelforge/model-favorite"), ("GET", "/modelforge/sampler-presets"),
+          ("GET", "/modelforge/civitai/search?kind=embeddings&query=%00&sort=Nope"), ("POST", "/modelforge/models/restore")]
 
 
 JUNK_BODIES = ["not json", "", "[]", "5", "null", '"text"', '{"loras": 5}', '{"loras": [1, null, {"a": 1}, "x.safetensors"]}', '{"items": 5}',
@@ -49,8 +49,8 @@ JUNK_BODIES = ["not json", "", "[]", "5", "null", '"text"', '{"loras": 5}', '{"l
 
 
 def test_every_route_of_the_sources_is_tried():
-    """A new route goes into ROUTES: every route the DiceForge sources register is tried with junk (the e2e robustness test reads them itself)."""
-    folder = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "DiceForge")
+    """A new route goes into ROUTES: every route the ModelForge sources register is tried with junk (the e2e robustness test reads them itself)."""
+    folder = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "ModelForge")
     found = {(method.upper(), path) for name in os.listdir(folder) if name.endswith(".py")
              for method, path in re.findall(r'@routes\.(get|post|delete)\("([^"]+)"\)', open(os.path.join(folder, name), encoding="utf-8").read())}
     assert len(found) > 10

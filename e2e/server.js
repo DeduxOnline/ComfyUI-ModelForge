@@ -1,5 +1,5 @@
-// End-to-end test server: a real ComfyUI with DiceForge, in a temporary base directory (--base-directory) filled with the test files, so your own
-// ComfyUI folders are never touched: custom_nodes/DiceForge links to this repository's DiceForge folder, and models, wildcards, input images and
+// End-to-end test server: a real ComfyUI with ModelForge, in a temporary base directory (--base-directory) filled with the test files, so your own
+// ComfyUI folders are never touched: custom_nodes/ModelForge links to this repository's ModelForge folder, and models, wildcards, input images and
 // user settings are made here. A small stand-in for Civitai answers the Model info lookups. Playwright starts this before the tests and stops it
 // after them (playwright.config.js); it can also be started by hand: node server.js.
 const fs = require("fs");
@@ -26,7 +26,7 @@ function safebooruFits(post, term) {
 function prepare() {
   fs.rmSync(BASE, { recursive: true, force: true });
   for (const folder of ["custom_nodes", "input/e2e", "output", "user/default", "models/wildcards"]) fs.mkdirSync(path.join(BASE, folder), { recursive: true });
-  fs.symlinkSync(path.join(REPO, "DiceForge"), path.join(BASE, "custom_nodes", "DiceForge"), "junction"); // junction: no admin rights needed on Windows.
+  fs.symlinkSync(path.join(REPO, "ModelForge"), path.join(BASE, "custom_nodes", "ModelForge"), "junction"); // junction: no admin rights needed on Windows.
   for (const [file, { content }] of Object.entries(MODELS)) {
     fs.mkdirSync(path.dirname(path.join(BASE, "models", file)), { recursive: true });
     fs.writeFileSync(path.join(BASE, "models", file), content);
@@ -125,25 +125,25 @@ function startCivitai() {
 
 const comfyui = comfyuiPath();
 if (!comfyui) {
-  console.error("DiceForge e2e: set COMFYUI_PATH to your ComfyUI folder (the one with main.py).");
+  console.error("ModelForge e2e: set COMFYUI_PATH to your ComfyUI folder (the one with main.py).");
   process.exit(1);
 }
 prepare();
 const civitai = startCivitai();
 const python = comfyuiPython(comfyui);
-console.log(`DiceForge e2e: ${python} ${path.join(comfyui, "main.py")} --base-directory ${BASE} --port ${PORT}`);
+console.log(`ModelForge e2e: ${python} ${path.join(comfyui, "main.py")} --base-directory ${BASE} --port ${PORT}`);
 const child = spawn(python, ["main.py", "--cpu", "--listen", "127.0.0.1", "--port", String(PORT), "--base-directory", BASE, "--disable-auto-launch"], {
   cwd: comfyui,
   stdio: "inherit",
   env: {
     ...process.env,
-    DICEFORGE_CIVITAI_URL: `http://127.0.0.1:${CIVITAI_PORT}/by-hash/{}`,
-    DICEFORGE_CIVITAI_API: `http://127.0.0.1:${CIVITAI_PORT}/api/v1`,
-    DICEFORGE_TAGS_URL: `http://127.0.0.1:${CIVITAI_PORT}/tags/{name}.csv`,
-    DICEFORGE_DANBOORU_URL: `http://127.0.0.1:${CIVITAI_PORT}/danbooru`,
-    DICEFORGE_E621_URL: `http://127.0.0.1:${CIVITAI_PORT}/e621`,
-    DICEFORGE_SAFEBOORU_URL: `http://127.0.0.1:${CIVITAI_PORT}/safebooru`,
-    CIVITAI_API_KEY: "", DICEFORGE_CIVITAI_KEY: "", // Your own key never reaches the tests.
+    MODELFORGE_CIVITAI_URL: `http://127.0.0.1:${CIVITAI_PORT}/by-hash/{}`,
+    MODELFORGE_CIVITAI_API: `http://127.0.0.1:${CIVITAI_PORT}/api/v1`,
+    MODELFORGE_TAGS_URL: `http://127.0.0.1:${CIVITAI_PORT}/tags/{name}.csv`,
+    MODELFORGE_DANBOORU_URL: `http://127.0.0.1:${CIVITAI_PORT}/danbooru`,
+    MODELFORGE_E621_URL: `http://127.0.0.1:${CIVITAI_PORT}/e621`,
+    MODELFORGE_SAFEBOORU_URL: `http://127.0.0.1:${CIVITAI_PORT}/safebooru`,
+    CIVITAI_API_KEY: "", MODELFORGE_CIVITAI_KEY: "", // Your own key never reaches the tests.
     NO_PROXY: ["127.0.0.1", "localhost", process.env.NO_PROXY].filter(Boolean).join(","),
     no_proxy: ["127.0.0.1", "localhost", process.env.no_proxy].filter(Boolean).join(","),
   },
@@ -159,6 +159,6 @@ function stop(code = 0) {
     process.exit(code);
   }, 1500);
 }
-child.on("exit", (code) => { if (!stopping) { console.error(`DiceForge e2e: ComfyUI exited (${code}).`); stop(1); } });
+child.on("exit", (code) => { if (!stopping) { console.error(`ModelForge e2e: ComfyUI exited (${code}).`); stop(1); } });
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => stop(0));
 

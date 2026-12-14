@@ -51,7 +51,7 @@ export function pickFolder({ title, folders, current = "" }) {
 }
 
 // Drag and drop between a browser's items and its folder tree: what is dragged (its kind and name), and whether a drop target accepts it.
-export const DRAG_TYPE = "application/x-diceforge-move";
+export const DRAG_TYPE = "application/x-modelforge-move";
 export function dragged(event) {
   try { return JSON.parse(event.dataTransfer.getData(DRAG_TYPE)); } catch { return null; }
 }

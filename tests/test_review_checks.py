@@ -51,46 +51,46 @@ def test_other_template_literals_are_not(line):
 
 
 def test_lines_that_are_errors_or_worth_a_look():
-    python = review_checks.added_line_findings("DiceForge/x.py", [
+    python = review_checks.added_line_findings("ModelForge/x.py", [
         (1, "data = yaml.load(text)"), (2, "data = yaml.load(text, Loader=yaml.SafeLoader)"), (3, "value = eval(text)"),
         (4, "subprocess.run(command, shell=True)"), (5, "except:"), (6, "# TODO: later"), (7, "import random"), (8, "pattern = r'TODO'"),
     ])
-    assert levels(python) == [("ERROR", "DiceForge/x.py", 1), ("ERROR", "DiceForge/x.py", 3), ("ERROR", "DiceForge/x.py", 4),
-                              ("WARN", "DiceForge/x.py", 5), ("WARN", "DiceForge/x.py", 6), ("WARN", "DiceForge/x.py", 7)]
-    script = review_checks.added_line_findings("DiceForge/web/x.js", [
+    assert levels(python) == [("ERROR", "ModelForge/x.py", 1), ("ERROR", "ModelForge/x.py", 3), ("ERROR", "ModelForge/x.py", 4),
+                              ("WARN", "ModelForge/x.py", 5), ("WARN", "ModelForge/x.py", 6), ("WARN", "ModelForge/x.py", 7)]
+    script = review_checks.added_line_findings("ModelForge/web/x.js", [
         (1, "panel.innerHTML = text;"), (2, "console.log(value);"), (3, 'window.open(url, "_blank");'), (4, 'window.open(url, "_blank", "noopener");'),
         (5, "panel.textContent = text;"),
     ])
-    assert levels(script) == [("ERROR", "DiceForge/web/x.js", 1), ("WARN", "DiceForge/web/x.js", 2), ("WARN", "DiceForge/web/x.js", 3)]
+    assert levels(script) == [("ERROR", "ModelForge/web/x.js", 1), ("WARN", "ModelForge/web/x.js", 2), ("WARN", "ModelForge/web/x.js", 3)]
     assert review_checks.added_line_findings("e2e/qa/x.js", [(1, "console.log(report);")]) == []  # A tool prints.
     assert review_checks.added_line_findings("tests/test_x.py", [(1, 'code = "value = eval(text)"')]) == []  # A test holds them as data.
     assert levels(review_checks.added_line_findings("e2e/x.spec.js", [(1, "const a = `x ${`y`}`;")])) == [("WARN", "e2e/x.spec.js", 1)]
 
 
 def test_random_is_fine_where_sonar_lets_it_be():
-    allowed = {"DiceForge/seeded.py"} # DiceForge has none now: the rule still holds for a file Sonar is told to let be.
+    allowed = {"ModelForge/seeded.py"} # ModelForge has none now: the rule still holds for a file Sonar is told to let be.
     assert review_checks.random_allowed() == set()
-    assert review_checks.added_line_findings("DiceForge/seeded.py", [(1, "import random")], allowed) == []
-    assert levels(review_checks.added_line_findings("DiceForge/other.py", [(1, "random.choice(items)")], allowed)) == [("WARN", "DiceForge/other.py", 1)]
+    assert review_checks.added_line_findings("ModelForge/seeded.py", [(1, "import random")], allowed) == []
+    assert levels(review_checks.added_line_findings("ModelForge/other.py", [(1, "random.choice(items)")], allowed)) == [("WARN", "ModelForge/other.py", 1)]
 
 
 def test_a_route_left_out_of_the_robustness_tests_is_an_error():
-    sources = {"a.py": '@routes.get("/diceforge/one")\n@routes.post("/diceforge/two")\n'}
-    listed = 'ROUTES = [("GET", "/diceforge/one?x=1")]'
+    sources = {"a.py": '@routes.get("/modelforge/one")\n@routes.post("/modelforge/two")\n'}
+    listed = 'ROUTES = [("GET", "/modelforge/one?x=1")]'
     found = review_checks.unlisted_routes(sources, listed)
-    assert [item["message"] for item in found] == ["POST /diceforge/two (a.py) is not in ROUTES"]
-    assert review_checks.unlisted_routes(sources, listed + ' + [("POST", "/diceforge/two")]') == []
+    assert [item["message"] for item in found] == ["POST /modelforge/two (a.py) is not in ROUTES"]
+    assert review_checks.unlisted_routes(sources, listed + ' + [("POST", "/modelforge/two")]') == []
 
 
-def test_every_route_of_diceforge_is_listed_now():
-    sources = {path.name: path.read_text(encoding="utf-8") for path in (ROOT / "DiceForge").glob("*.py")}
+def test_every_route_of_modelforge_is_listed_now():
+    sources = {path.name: path.read_text(encoding="utf-8") for path in (ROOT / "ModelForge").glob("*.py")}
     assert review_checks.unlisted_routes(sources, (ROOT / "tests" / "test_robustness.py").read_text(encoding="utf-8")) == []
 
 
 def test_what_a_change_of_the_code_comes_with():
-    alone = [item["path"] for item in review_checks.companions(["DiceForge/x.py", "DiceForge/web/y.js"])]
+    alone = [item["path"] for item in review_checks.companions(["ModelForge/x.py", "ModelForge/web/y.js"])]
     assert alone == ["CHANGELOG.md", "README.md", "tests/", "e2e/"]
-    complete = ["DiceForge/x.py", "DiceForge/web/y.js", "CHANGELOG.md", "README.md", "tests/test_x.py", "e2e/ui-nodes.spec.js"]
+    complete = ["ModelForge/x.py", "ModelForge/web/y.js", "CHANGELOG.md", "README.md", "tests/test_x.py", "e2e/ui-nodes.spec.js"]
     assert review_checks.companions(complete) == []
     assert review_checks.companions(["README.md", "tests/test_x.py"]) == []  # No code changed.
 

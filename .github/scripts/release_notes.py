@@ -1,4 +1,4 @@
-"""The notes of a release: checks that the tag, pyproject.toml, DiceForge.__version__ and CHANGELOG.md agree on the version, and prints that
+"""The notes of a release: checks that the tag, pyproject.toml, ModelForge.__version__ and CHANGELOG.md agree on the version, and prints that
 version's section of the changelog (the release's notes on GitHub). Used by .github/workflows/release.yml: python release_notes.py v1.2.0"""
 import pathlib
 import re
@@ -10,7 +10,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 def versions(root=ROOT):
     project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
-    package = re.search(r'^__version__ = "([^"]+)"', (root / "DiceForge" / "__init__.py").read_text(encoding="utf-8"), re.MULTILINE)
+    package = re.search(r'^__version__ = "([^"]+)"', (root / "ModelForge" / "__init__.py").read_text(encoding="utf-8"), re.MULTILINE)
     return project, package.group(1) if package else None
 
 
@@ -27,7 +27,7 @@ def release_notes(tag, root=ROOT):
     if project != version:
         problems.append(f"pyproject.toml has {project}")
     if package != version:
-        problems.append(f"DiceForge.__version__ is {package}")
+        problems.append(f"ModelForge.__version__ is {package}")
     notes = changelog_section(version, root)
     if notes is None:
         problems.append(f"CHANGELOG.md has no section ## [{version}]")

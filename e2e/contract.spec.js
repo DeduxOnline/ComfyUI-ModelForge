@@ -1,13 +1,13 @@
-// The ComfyUI internals DiceForge's frontend (DiceForge/web) relies on, checked in the ComfyUI these tests run with: the version CI pins, and
+// The ComfyUI internals ModelForge's frontend (ModelForge/web) relies on, checked in the ComfyUI these tests run with: the version CI pins, and
 // ComfyUI master on the weekly run (.github/workflows/tests.yml). When an update of ComfyUI renames, moves or changes one of them, the test that
-// fails names it and the DiceForge files that use it, instead of a feature breaking somewhere else. The comfy-watcher agent
+// fails names it and the ModelForge files that use it, instead of a feature breaking somewhere else. The comfy-watcher agent
 // (.claude/agents/comfy-watcher.md) starts from here.
 const { test, expect, openComfy, addNodes } = require("./helpers");
 
-const changed = (what, files) => `ComfyUI changed ${what}: DiceForge uses it in ${files}`;
+const changed = (what, files) => `ComfyUI changed ${what}: ModelForge uses it in ${files}`;
 
-test.describe("ComfyUI as DiceForge uses it", () => {
-  test("app, api and LiteGraph have what DiceForge calls", async ({ page }) => {
+test.describe("ComfyUI as ModelForge uses it", () => {
+  test("app, api and LiteGraph have what ModelForge calls", async ({ page }) => {
     await openComfy(page, { vue: false });
     const missing = await page.evaluate(async () => {
       const { app } = await import("/scripts/app.js");
@@ -23,23 +23,23 @@ test.describe("ComfyUI as DiceForge uses it", () => {
       };
       return Object.entries(needed).filter(([, value]) => !value).map(([name]) => name);
     });
-    expect(missing, changed("these names of scripts/app.js, scripts/api.js and LiteGraph", "most of DiceForge/web")).toEqual([]);
+    expect(missing, changed("these names of scripts/app.js, scripts/api.js and LiteGraph", "most of ModelForge/web")).toEqual([]);
     expect(await page.evaluate(() => [typeof window.LiteGraph.NODE_TITLE_HEIGHT, typeof window.LiteGraph.NODE_WIDGET_HEIGHT]),
       changed("LiteGraph's node sizes", "e2e/qa/lib.js")).toEqual(["number", "number"]);
   });
 
-  test("the settings DiceForge registers are there, with their defaults", async ({ page }) => {
+  test("the settings ModelForge registers are there, with their defaults", async ({ page }) => {
     await openComfy(page, { vue: false });
-    expect(await page.evaluate(() => window.app.extensionManager.setting.get("DiceForge.BlurNSFW")),
+    expect(await page.evaluate(() => window.app.extensionManager.setting.get("ModelForge.BlurNSFW")),
       changed("the settings of extensions (registerExtension({ settings }))", "media.js")).toBe(true);
   });
 });
 
 for (const vue of [true, false]) {
-  test.describe(vue ? "ComfyUI as DiceForge uses it, Nodes 2.0" : "ComfyUI as DiceForge uses it, classic nodes", () => {
+  test.describe(vue ? "ComfyUI as ModelForge uses it, Nodes 2.0" : "ComfyUI as ModelForge uses it, classic nodes", () => {
     test.beforeEach(async ({ page }) => openComfy(page, { vue }));
 
-    test("the node menu asks DiceForge for its entries (getNodeMenuItems)", async ({ page }) => {
+    test("the node menu asks ModelForge for its entries (getNodeMenuItems)", async ({ page }) => {
       const [loader] = await addNodes(page, [{ type: "LoraLoader", pos: [200, 150] }]);
       const point = vue
         ? await page.locator(`[data-node-id="${loader}"] [data-testid^="node-header"]`).boundingBox().then((box) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 }))

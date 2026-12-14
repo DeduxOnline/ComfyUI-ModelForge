@@ -29,7 +29,7 @@ def civitai_types(kind):
     if not types:
         raise web.HTTPBadRequest(text=f"Civitai has no model type for {kind}: they can't be searched or downloaded there.")
     return types
-CIVITAI_API = os.environ.get("DICEFORGE_CIVITAI_API", "https://civitai.com/api/v1") # Another server for tests (e2e/server.js).
+CIVITAI_API = os.environ.get("MODELFORGE_CIVITAI_API", "https://civitai.com/api/v1") # Another server for tests (e2e/server.js).
 KEY_FILE = os.path.join(folder_paths.get_user_directory(), "DiceForge", "civitai.json")
 SORTS = ("Highest Rated", "Most Downloaded", "Newest")
 COMPANIONS = PREVIEW_ENDINGS + (".civitai.info", ".metadata.json", ".json") # Files next to a model that belong to it (as other managers save them).
@@ -113,10 +113,10 @@ def rename_model(kind, name, to):
     remove_empty_folders(os.path.dirname(path), root)
     drop_list_cache(kind)
     return {"renamed": name, "to": new_name}
-# Deleted models wait in a trash folder next to their model folder (models/.diceforge_trash for models/loras: on the same drive, so moving a
+# Deleted models wait in a trash folder next to their model folder (models/.modelforge_trash for models/loras: on the same drive, so moving a
 # model there takes no time and no space), so a delete can be undone. The last TRASH_KEPT are kept, and none after ComfyUI restarts: a delete
 # frees the space by then. A model folder whose parent can't take the trash (another drive, read-only) deletes at once, without undo.
-TRASH_NAME = ".diceforge_trash"
+TRASH_NAME = ".modelforge_trash"
 TRASH_KEPT = 10
 TRASH_ID = re.compile(r"\d{19}-[0-9a-f]{8}")
 last_trashed = [0] # Ids in the order of the deletes, also two within a clock tick: the oldest go first.
@@ -206,10 +206,10 @@ def restore_model(kind, trash_id):
     return {"restored": name}
 
 
-# The Civitai API key: CIVITAI_API_KEY (or DICEFORGE_CIVITAI_KEY) from the environment, else the one saved from the browser in the ComfyUI user folder.
+# The Civitai API key: CIVITAI_API_KEY (or MODELFORGE_CIVITAI_KEY) from the environment, else the one saved from the browser in the ComfyUI user folder.
 # It is only ever sent to Civitai (the API's own host), and never back to the browser.
 def api_key():
-    for variable in ("CIVITAI_API_KEY", "DICEFORGE_CIVITAI_KEY"):
+    for variable in ("CIVITAI_API_KEY", "MODELFORGE_CIVITAI_KEY"):
         if os.environ.get(variable, "").strip():
             return os.environ[variable].strip(), "environment"
     try:
@@ -390,7 +390,7 @@ async def run_download(job, version, file, url):
         job["status"] = "cancelled"
         raise # Stopped: the cleanup below runs, and the task ends as cancelled.
     except Exception as error: # Any failure is kept on the job for the browser to show; the partial file is removed below.
-        logging.warning(f"[DiceForge] Civitai download of {job['file']} failed: {error}")
+        logging.warning(f"[ModelForge] Civitai download of {job['file']} failed: {error}")
         job.update(status="error", error=str(error) if isinstance(error, DownloadError) else f"Download failed: {error}")
     finally:
         if job["status"] != "done" and os.path.exists(part):
@@ -411,7 +411,7 @@ async def model_details(model_id):
     try:
         return {**civitai_details(await civitai_json(f"/models/{model_id}")), "details_checked": time.time()}
     except web.HTTPException as error:
-        logging.warning(f"[DiceForge] Civitai: no model details for {model_id}: {error.text}")
+        logging.warning(f"[ModelForge] Civitai: no model details for {model_id}: {error.text}")
         return {}
 # The first image of the version (not a video), resized by Civitai, as name.preview.<png|jpg|webp> when the model has no preview yet.
 async def save_preview(version, path):
@@ -427,7 +427,7 @@ async def save_preview(version, path):
             raise ValueError(f"the image is over {PREVIEW_BYTES // (1024 * 1024)} MB")
         await in_thread(write_bytes, os.path.splitext(path)[0] + ".preview" + extension, data)
     except Exception as error: # The model is there; only its preview is missing (the browser shows Civitai's image instead).
-        logging.warning(f"[DiceForge] Civitai preview of {os.path.basename(path)} not saved: {error}")
+        logging.warning(f"[ModelForge] Civitai preview of {os.path.basename(path)} not saved: {error}")
 def cancel_download(job_id):
     job = JOBS.get(job_id)
     if job is None:
@@ -447,26 +447,26 @@ def register_routes():
     routes = get_routes()
     if routes is None: # Loaded outside the ComfyUI server (tests): no routes.
         return
-    @routes.get("/diceforge/civitai/search")
+    @routes.get("/modelforge/civitai/search")
     async def civitai_search(request):
         query = request.rel_url.query
         return web.json_response(await search(query.get("kind", "loras"), query.get("query", ""), query.get("base", ""), query.get("sort", ""),
                                               query_flag(query, "nsfw"), query.get("cursor", "")))
-    @routes.post("/diceforge/civitai/download")
+    @routes.post("/modelforge/civitai/download")
     async def civitai_download(request):
         body = await json_body(request)
         return web.json_response(await start_download(body.get("kind", "loras"), body.get("version_id"), body.get("folder", "")))
-    @routes.get("/diceforge/civitai/downloads")
+    @routes.get("/modelforge/civitai/downloads")
     async def civitai_downloads(request):
         return web.json_response({"jobs": [public(job) for job in sorted(JOBS.values(), key=lambda job: -job["started"])]})
-    @routes.delete("/diceforge/civitai/downloads")
+    @routes.delete("/modelforge/civitai/downloads")
     async def civitai_cancel(request):
         return web.json_response(cancel_download(request.rel_url.query.get("id", "")))
-    @routes.get("/diceforge/civitai/key")
+    @routes.get("/modelforge/civitai/key")
     async def civitai_key(request):
         _key, source = await in_thread(api_key)
         return web.json_response({"set": source is not None, "source": source})
-    @routes.post("/diceforge/civitai/key")
+    @routes.post("/modelforge/civitai/key")
     async def civitai_save_key(request):
         key = (await json_body(request)).get("key", "")
         if not isinstance(key, str) or (key.strip() and not re.fullmatch(r"[\w-]{8,200}", key.strip())):
@@ -477,21 +477,21 @@ def register_routes():
             raise web.HTTPBadRequest(text=f"Civitai: the key could not be saved: {error.strerror or error}.") from None
         _key, source = await in_thread(api_key)
         return web.json_response({"set": source is not None, "source": source})
-    @routes.post("/diceforge/models/rename")
+    @routes.post("/modelforge/models/rename")
     async def models_rename(request):
         body = await json_body(request)
         try:
             return web.json_response(await in_thread(rename_model, body.get("kind", ""), body.get("file"), body.get("to")))
         except OSError as error:
             raise web.HTTPBadRequest(text=f"Models: can't rename: {error.strerror or error}.") from None
-    @routes.delete("/diceforge/models/file")
+    @routes.delete("/modelforge/models/file")
     async def models_delete(request):
         query = request.rel_url.query
         try:
             return web.json_response(await in_thread(delete_model, query.get("kind", ""), query.get("file")))
         except OSError as error:
             raise web.HTTPBadRequest(text=f"Models: can't delete: {error.strerror or error}.") from None
-    @routes.post("/diceforge/models/restore")
+    @routes.post("/modelforge/models/restore")
     async def models_restore(request):
         body = await json_body(request)
         try:

@@ -1,6 +1,6 @@
-// What a DiceForge window showed when it was closed (its search, filters, the open file, where it was scrolled), so it opens there again instead
+// What a ModelForge window showed when it was closed (its search, filters, the open file, where it was scrolled), so it opens there again instead
 // of from the start: kept per window in this browser, also after a reload. Without storage (private mode) the windows open as new.
-const PREFIX = "diceforge.window.";
+const PREFIX = "modelforge.window.";
 
 export function recall(name) {
   try {

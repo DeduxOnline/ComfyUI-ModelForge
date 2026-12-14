@@ -15,8 +15,8 @@ from .routes import get_routes, in_thread, json_body
 # so model folders stay untouched; the hash is only computed again when the file's size or date changes.
 KINDS = ("checkpoints", "diffusion_models", "loras", "vae", "text_encoders", "embeddings")
 INFO_FOLDER = os.path.join(folder_paths.get_user_directory(), "DiceForge", "model_info")
-CIVITAI_BY_HASH = os.environ.get("DICEFORGE_CIVITAI_URL", "https://civitai.com/api/v1/model-versions/by-hash/{}") # Another server for tests (e2e/server.js).
-CIVITAI_MODEL = os.environ.get("DICEFORGE_CIVITAI_API", "https://civitai.com/api/v1").rstrip("/") + "/models/{}" # The model page: tags, stats, versions.
+CIVITAI_BY_HASH = os.environ.get("MODELFORGE_CIVITAI_URL", "https://civitai.com/api/v1/model-versions/by-hash/{}") # Another server for tests (e2e/server.js).
+CIVITAI_MODEL = os.environ.get("MODELFORGE_CIVITAI_API", "https://civitai.com/api/v1").rstrip("/") + "/models/{}" # The model page: tags, stats, versions.
 USER_FIELDS = ("name", "trigger_words", "settings", "notes")
 def info_file(kind, name):
     root = os.path.abspath(os.path.join(INFO_FOLDER, kind))
@@ -112,7 +112,7 @@ async def civitai_model_details(session, model_id):
             response.raise_for_status()
             return {**civitai_details(json.loads(await read_text(response))), "details_checked": time.time()}
     except Exception as error: # The version is known all the same; the details are asked again on the next lookup.
-        logging.warning(f"[DiceForge] Model info: Civitai model details failed: {error}")
+        logging.warning(f"[ModelForge] Model info: Civitai model details failed: {error}")
         return {}
 # How an example image was made, from Civitai's meta of it (the generation data of A1111, Forge, ComfyUI or Civitai's own generator): the prompts and
 # the settings the dialog shows over the image, as text and numbers only.
@@ -140,7 +140,7 @@ async def civitai_lookup(sha256):
                 summary = civitai_summary(json.loads(await read_text(response)))
             return {**summary, **await civitai_model_details(session, summary["model_id"]), "checked": time.time()}
     except Exception as error: # Offline, a timeout, or Civitai answering something else than JSON: logged, and kept as the answer.
-        logging.warning(f"[DiceForge] Model info: Civitai lookup failed: {error}")
+        logging.warning(f"[ModelForge] Model info: Civitai lookup failed: {error}")
         return {"found": False, "error": str(error), "checked": time.time()}
 # The model file and what is known about it; a new or changed file starts over (its hash and Civitai data), yours stays.
 # A model file by a name from a request. ComfyUI's lookup raises on a name it can't join to a folder (an absolute path on another drive, a UNC
@@ -168,7 +168,7 @@ async def model_info(kind, name, refresh=False):
     if not info.get("sha256"):
         started = time.time()
         info["sha256"] = await in_thread(sha256_of, path) # Big files take a while.
-        logging.info(f"[DiceForge] Model info: sha256 of {name} in {time.time() - started:.1f}s")
+        logging.info(f"[ModelForge] Model info: sha256 of {name} in {time.time() - started:.1f}s")
     civitai = info.get("civitai") or {}
     if refresh or not civitai or civitai.get("error"):
         info["civitai"] = await civitai_lookup(info["sha256"])
@@ -198,7 +198,7 @@ def update_info(kind, name, change):
         change(info)
         write_info(kind, name, info)
 # Model browser (web/model_browser.js): every file of a model kind with what is already known about it, without hashing anything; the dialog looks
-# files up one by one with /diceforge/model-info. A local preview next to the file (name.preview.png, name.png... as Civitai Helper and LoRA Manager
+# files up one by one with /modelforge/model-info. A local preview next to the file (name.preview.png, name.png... as Civitai Helper and LoRA Manager
 # save them) is shown first, else the first Civitai image.
 PREVIEW_ENDINGS = (".preview.png", ".preview.jpg", ".preview.jpeg", ".preview.webp", ".png", ".jpg", ".jpeg", ".webp")
 def local_preview(path, folder_files):
@@ -276,15 +276,15 @@ def register_routes():
     routes = get_routes()
     if routes is None: # Loaded outside the ComfyUI server (tests): no routes.
         return
-    @routes.get("/diceforge/model-info")
+    @routes.get("/modelforge/model-info")
     async def get_model_info(request):
         query = request.rel_url.query
         return web.json_response(await model_info(query.get("kind", ""), query.get("file", ""), query.get("refresh") == "1"))
-    @routes.get("/diceforge/model-browser")
+    @routes.get("/modelforge/model-browser")
     async def get_model_list(request):
         kind = request.rel_url.query.get("kind", "")
         return web.json_response(await in_thread(model_list, kind))
-    @routes.get("/diceforge/model-preview")
+    @routes.get("/modelforge/model-preview")
     async def get_model_preview(request):
         query = request.rel_url.query
         preview = await in_thread(local_preview_of, query.get("kind", ""), query.get("file", ""))
@@ -292,7 +292,7 @@ def register_routes():
             raise web.HTTPNotFound(text="Model browser: no local preview.")
         return web.FileResponse(preview, headers={"Cache-Control": "max-age=300"})
     # ★ Favorites of the model browsers: a flag in the model's info file, so it moves and goes with the file (rename, move, delete).
-    @routes.post("/diceforge/model-favorite")
+    @routes.post("/modelforge/model-favorite")
     async def save_model_favorite(request):
         body = await json_body(request)
         kind, name, favorite = body.get("kind", ""), body.get("file", ""), body.get("favorite")
@@ -300,7 +300,7 @@ def register_routes():
             raise web.HTTPBadRequest(text="Model info: favorite must be true or false.")
         await in_thread(update_info, kind, name, lambda info: info.update(favorite=favorite))
         return web.json_response({"file": name, "favorite": favorite})
-    @routes.post("/diceforge/model-info")
+    @routes.post("/modelforge/model-info")
     async def save_model_info(request):
         body = await json_body(request)
         kind, name, user = body.get("kind", ""), body.get("file", ""), body.get("user") or {}
@@ -309,7 +309,7 @@ def register_routes():
         fields = {key: str(value)[:10000] for key, value in user.items() if key in USER_FIELDS}
         await in_thread(update_info, kind, name, lambda info: info.update(user=fields))
         return web.json_response({"saved": True})
-    @routes.post("/diceforge/model-bases")
+    @routes.post("/modelforge/model-bases")
     async def model_bases(request):
         items = (await json_body(request)).get("items")
         items = items[:500] if isinstance(items, list) else []

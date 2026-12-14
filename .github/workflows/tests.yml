@@ -1,4 +1,4 @@
-# DiceForge tests on GitHub Actions: the unit tests (tests/, pytest) and the end-to-end tests (e2e/, Playwright: a real ComfyUI server and browser),
+# ModelForge tests on GitHub Actions: the unit tests (tests/, pytest) and the end-to-end tests (e2e/, Playwright: a real ComfyUI server and browser),
 # on the CPU, against a pinned ComfyUI version (the one the tests were written with). A weekly run tests against ComfyUI's latest master too, to see
 # early when a ComfyUI update breaks something; a manual run can pick any ComfyUI commit, branch or tag.
 name: Tests
@@ -70,7 +70,7 @@ jobs:
           actionlint
 
       - name: Run the unit tests
-        run: python -m pytest tests -v --cov=DiceForge --cov-branch --cov-report=xml:coverage.xml --cov-report=term
+        run: python -m pytest tests -v --cov=ModelForge --cov-branch --cov-report=xml:coverage.xml --cov-report=term
         env:
           HYPOTHESIS_PROFILE: ci # The same generated examples every run, so a red run is a real bug, not bad luck.
 
@@ -108,11 +108,11 @@ jobs:
           # A new branch or a tag has no commit before it (all zeros): everything counts.
           if [[ "$EVENT" != push && "$EVENT" != pull_request ]] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
             echo "e2e=true" >> "$GITHUB_OUTPUT"
-          elif git diff --name-only "$BEFORE" HEAD | grep -qE '^(DiceForge/|e2e/|\.github/workflows/tests\.yml$)'; then
+          elif git diff --name-only "$BEFORE" HEAD | grep -qE '^(ModelForge/|e2e/|\.github/workflows/tests\.yml$)'; then
             echo "e2e=true" >> "$GITHUB_OUTPUT"
           else
             echo "e2e=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::No change to DiceForge/, e2e/ or this workflow: the end-to-end tests are left out."
+            echo "::notice::No change to ModelForge/, e2e/ or this workflow: the end-to-end tests are left out."
           fi
 
       # One typo stops the whole extension (or a whole spec) from loading: found here in a few seconds, before the five end-to-end jobs start,
@@ -181,7 +181,7 @@ jobs:
         run: |
           npm ci
           mkdir -p ~/apt-cache/partial
-          echo "Dir::Cache::Archives \"$HOME/apt-cache\"; APT::Keep-Downloaded-Packages \"true\";" | sudo tee /etc/apt/apt.conf.d/99diceforge-cache
+          echo "Dir::Cache::Archives \"$HOME/apt-cache\"; APT::Keep-Downloaded-Packages \"true\";" | sudo tee /etc/apt/apt.conf.d/99modelforge-cache
           npx playwright install --with-deps chromium
           sudo chown -R "$USER" ~/apt-cache # apt wrote it as root; the cache is saved as the runner's user.
 
@@ -189,8 +189,8 @@ jobs:
         working-directory: e2e
         env:
           COMFYUI_PYTHON: python
-          DICEFORGE_JS_COVERAGE: "1"
-          DICEFORGE_E2E_WORKERS: "2"
+          MODELFORGE_JS_COVERAGE: "1"
+          MODELFORGE_E2E_WORKERS: "2"
         run: npx playwright test ${{ matrix.files }}
 
       - name: Keep the JavaScript coverage of the tests
@@ -214,7 +214,7 @@ jobs:
           if-no-files-found: ignore
 
   js-coverage:
-    # Which JavaScript functions of DiceForge/web the end-to-end tests call, merged from the five jobs (not a gate: it reports).
+    # Which JavaScript functions of ModelForge/web the end-to-end tests call, merged from the five jobs (not a gate: it reports).
     name: JavaScript coverage (end-to-end)
     needs: [changes, e2e]
     if: ${{ always() && needs.changes.outputs.e2e == 'true' }}

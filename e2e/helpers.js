@@ -5,10 +5,10 @@ const crypto = require("crypto");
 const { test: base, expect } = require("@playwright/test");
 const { baseOf, urlOf } = require("./settings");
 
-// Where a test's JavaScript coverage goes when DICEFORGE_JS_COVERAGE is set (the Tests workflow sets it): .github/scripts/js_coverage.js merges them.
+// Where a test's JavaScript coverage goes when MODELFORGE_JS_COVERAGE is set (the Tests workflow sets it): .github/scripts/js_coverage.js merges them.
 const COVERAGE_DIR = path.join(__dirname, "coverage-js");
 
-// Every test fails on an uncaught error in the page (a broken frontend extension), and on a DiceForge question it failed to answer.
+// Every test fails on an uncaught error in the page (a broken frontend extension), and on a ModelForge question it failed to answer.
 const test = base.extend({
   // The address of the worker's own ComfyUI (playwright.config.js starts one per worker): the worker's parallel index picks it.
   baseURL: async ({}, use, testInfo) => use(urlOf(testInfo.parallelIndex)),
@@ -17,14 +17,14 @@ const test = base.extend({
     page.on("pageerror", (error) => errors.push(error.message));
     await use(errors);
     expect(errors, "errors in the page").toEqual([]);
-    expect(watchers.get(page)?.failures ?? [], "DiceForge questions not answered").toEqual([]);
+    expect(watchers.get(page)?.failures ?? [], "ModelForge questions not answered").toEqual([]);
   }, { auto: true }],
   // Chromium only, which is what the tests run in. Started before the test opens its page, so the scripts that load with it count too.
   jsCoverage: [async ({ page }, use, testInfo) => {
-    if (!process.env.DICEFORGE_JS_COVERAGE) return use();
+    if (!process.env.MODELFORGE_JS_COVERAGE) return use();
     await page.coverage.startJSCoverage({ resetOnNavigation: false });
     await use();
-    const entries = (await page.coverage.stopJSCoverage()).filter((entry) => entry.url.includes("/extensions/DiceForge/"));
+    const entries = (await page.coverage.stopJSCoverage()).filter((entry) => entry.url.includes("/extensions/ModelForge/"));
     fs.mkdirSync(COVERAGE_DIR, { recursive: true });
     fs.writeFileSync(path.join(COVERAGE_DIR, `${crypto.randomUUID()}.json`), JSON.stringify({ title: testInfo.title, entries: entries.map(({ url, functions }) => ({ url, functions })) }));
   }, { auto: true }],
@@ -33,7 +33,7 @@ const test = base.extend({
 // Queues an API-format workflow and waits for it: { status, outputs, cached (node ids taken from the cache), error }, or { rejected } when
 // ComfyUI refuses it before running (validation).
 async function runPrompt(request, prompt) {
-  const response = await request.post("/prompt", { data: { prompt, client_id: "diceforge-e2e", extra_data: { extra_pnginfo: { workflow: { diceforge_e2e: true } } } } });
+  const response = await request.post("/prompt", { data: { prompt, client_id: "modelforge-e2e", extra_data: { extra_pnginfo: { workflow: { modelforge_e2e: true } } } } });
   const body = await response.json();
   if (!response.ok()) return { rejected: body };
   const id = body.prompt_id;
@@ -77,8 +77,8 @@ async function openComfy(page, { vue = true } = {}) {
     await page.reload();
     await ready();
   }
-  // Ready when DiceForge's extensions are registered and the page has drawn twice (instead of a fixed second for every test).
-  await page.waitForFunction(() => window.app.extensions?.some((extension) => extension.name === "DiceForge.ModelBrowser"), null, { timeout: 60_000 });
+  // Ready when ModelForge's extensions are registered and the page has drawn twice (instead of a fixed second for every test).
+  await page.waitForFunction(() => window.app.extensions?.some((extension) => extension.name === "ModelForge.ModelBrowser"), null, { timeout: 60_000 });
   await drawn(page);
   await page.keyboard.press("Escape");
   await page.evaluate(() => {
@@ -137,7 +137,7 @@ async function queueFromPage(page, request) {
 // The element of a node in the page: its Nodes 2.0 element, or null in the classic design.
 const nodeElement = (page, id) => page.locator(`[data-node-id="${id}"]`);
 
-// The DiceForge questions (ComfyUI's dialogs titled DiceForge) answered as they show: answer({ prompt, text }) gives true to confirm, false to
+// The ModelForge questions (ComfyUI's dialogs titled ModelForge) answered as they show: answer({ prompt, text }) gives true to confirm, false to
 // cancel, or the text to type in a prompt (true keeps its proposed text). times: how many to answer (all by default). It watches in the
 // background, not as a locator handler: a handler only runs before a locator action or assertion, so a question raised by a node menu's
 // callback and followed by expect.poll would never be answered. One watcher per page: a later call gives it new answers and a new count, so
@@ -149,7 +149,7 @@ async function answerQuestions(page, answer = () => true, times = Infinity) {
   if (known && !known.stopped) return void Object.assign(known, { answer, left: times });
   const state = { answer, left: times, failures: known?.failures ?? [], stopped: false };
   watchers.set(page, state);
-  const question = page.locator('[role="dialog"]').filter({ has: page.locator("h2", { hasText: /^DiceForge$/ }) }).first();
+  const question = page.locator('[role="dialog"]').filter({ has: page.locator("h2", { hasText: /^ModelForge$/ }) }).first();
   const reply = async (dialog) => {
     const field = dialog.locator("input");
     const prompt = (await field.count()) > 0;
@@ -175,7 +175,7 @@ async function answerQuestions(page, answer = () => true, times = Infinity) {
     state.stopped = true; // The next call starts a new watcher.
     if (page.isClosed()) return; // The end of the test.
     state.failures.push(error.message);
-    console.error(`[e2e] A DiceForge question was not answered: ${error.message}`);
+    console.error(`[e2e] A ModelForge question was not answered: ${error.message}`);
   });
 }
 

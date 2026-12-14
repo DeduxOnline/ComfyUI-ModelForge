@@ -53,6 +53,8 @@ nodes and features, a patch for fixes. Each version is a [release on GitHub](htt
   with published releases (from the first one on) open with every value; the README names every node, input and output, and its links and pictures work; code that is never
   allowed (HTML built from text, eval, unsafe yaml, a shell, pickle).
 ### Changed
+- The pack is named **ModelForge** (repository ComfyUI-ModelForge, registry name comfyui-modelforge): its routes are under `/modelforge/`, its
+  settings are ModelForge's (Blur NSFW starts on again). Saved Model info and the Civitai key stay where they were, in `ComfyUI/user/DiceForge`.
 - Danbooru Tag Enhancer is deprecated for now: the node library and search hide it, and a workflow that has one keeps working.
 - Wildcard Note is out of the node library for now (deprecated: the library hides it, and a workflow that has one still runs it).
 - Random Int and Random Float are in the utils section of the node library: the random section is gone.
