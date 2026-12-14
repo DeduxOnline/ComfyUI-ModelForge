@@ -586,21 +586,22 @@ for (const vue of [true, false]) {
 
     test("Model info: Use these settings puts an example image's prompts and settings into the workflow", async ({ page, request }) => {
       await lookUp(request, "loras", "style/ink.safetensors");
-      const [lora, encode, sampler, latent] = await addNodes(page, [
+      const [lora, encode, negative, sampler, latent] = await addNodes(page, [
         { type: "LoraLoader", widgets: { lora_name: "style/ink.safetensors" } },
-        { type: "DiceForgeCLIPDualTextEncode", pos: [420, 40] },
+        { type: "CLIPTextEncode", pos: [420, 40] },
+        { type: "CLIPTextEncode", pos: [420, 260] },
         { type: "KSampler", pos: [840, 40], widgets: { sampler_name: "euler", scheduler: "simple" } },
         { type: "EmptyLatentImage", pos: [420, 480] },
       ]);
-      await connect(page, encode, 1, sampler, "positive");
-      await connect(page, encode, 2, sampler, "negative");
+      await connect(page, encode, 0, sampler, "positive");
+      await connect(page, negative, 0, sampler, "negative");
       await clickMenu(page, lora, "DiceForge.ModelInfo", "Model info");
       const stage = page.locator(".dfmi .stage");
       await stage.hover();
       await stage.locator("button.use").click();
-      await expect(stage.locator(".applied")).toContainText("prompts in");
-      expect(await widgetValue(page, encode, "positive")).toBe("Ink test prompt, 1girl");
-      expect(await widgetValue(page, encode, "negative")).toBe("lowres");
+      await expect(stage.locator(".applied")).toContainText("positive prompt in");
+      expect(await widgetValue(page, encode, "text")).toBe("Ink test prompt, 1girl");
+      expect(await widgetValue(page, negative, "text")).toBe("lowres");
       expect(await Promise.all(["seed", "steps", "cfg", "sampler_name", "scheduler"].map((name) => widgetValue(page, sampler, name))))
         .toEqual([3032258275, 30, 4, "euler_ancestral", "simple"]); // Euler a; no schedule given: the scheduler stays.
       await page.keyboard.press("Escape");

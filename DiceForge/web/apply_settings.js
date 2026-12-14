@@ -1,5 +1,4 @@
 import { app } from "../../scripts/app.js";
-import { setField, PROMPT_NODE_TYPE } from "./wildcards.js";
 
 // How an image was made (Civitai's generation data, as A1111, Forge, Civitai's generator or ComfyUI wrote it) put into the workflow: the prompts into
 // the prompt nodes that feed a sampler, the seed, steps, CFG, sampler and scheduler into the samplers, the size into the empty latents. Used by
@@ -73,27 +72,17 @@ function inputNode(node, name) {
   const slot = node.inputs?.findIndex((input) => input.name === name) ?? -1;
   return slot >= 0 ? node.getInputNode?.(slot) : null;
 }
-// Puts the settings into the workflow and says what it did: a list like ["prompts in CLIP Dual Text Encode", "seed, steps... in KSampler"].
+// Puts the settings into the workflow and says what it did: a list like ["positive prompt in CLIP Text Encode", "seed, steps... in KSampler"].
 export function applySettings(settings, graph = app.graph) {
   const done = [], skipped = [];
   const nodes = graph?.nodes ?? [];
   const samplers = nodes.filter(isSampler);
-  // Prompts: the DiceForge prompt node, or the CLIP Text Encode nodes on a sampler's positive and negative inputs.
+  // Prompts: the text nodes (CLIP Text Encode) on a sampler's positive and negative inputs.
   if (settings.positive != null || settings.negative != null) {
-    const dual = nodes.filter((node) => node.comfyClass === PROMPT_NODE_TYPE);
-    const linked = dual.filter((node) => samplers.some((sampler) => [inputNode(sampler, "positive"), inputNode(sampler, "negative")].includes(node)));
-    const targets = linked.length ? linked : dual.length === 1 ? dual : [];
-    for (const node of targets) {
-      if (settings.positive != null) setField(node, "positive", settings.positive);
-      if (settings.negative != null) setField(node, "negative", settings.negative);
-      done.push(`prompts in ${node.title || "CLIP Dual Text Encode"}`);
-    }
-    if (!targets.length) {
-      for (const [field, key] of [["positive", "positive"], ["negative", "negative"]]) {
-        if (settings[key] == null) continue;
-        const encoders = new Set(samplers.map((sampler) => inputNode(sampler, field)).filter((node) => node && widgetOf(node, "text")));
-        for (const node of encoders) if (setWidget(node, "text", settings[key])) done.push(`${field} prompt in ${node.title || node.comfyClass}`);
-      }
+    for (const [field, key] of [["positive", "positive"], ["negative", "negative"]]) {
+      if (settings[key] == null) continue;
+      const encoders = new Set(samplers.map((sampler) => inputNode(sampler, field)).filter((node) => node && widgetOf(node, "text")));
+      for (const node of encoders) if (setWidget(node, "text", settings[key])) done.push(`${field} prompt in ${node.title || node.comfyClass}`);
     }
     if (!done.length) skipped.push("prompts (no prompt node feeds a sampler)");
   }

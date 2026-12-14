@@ -133,14 +133,12 @@ jobs:
         include:
           - group: API and nodes
             files: api.spec.js ui-nodes.spec.js
-          - group: prompts
-            files: ui-prompts.spec.js
           - group: models
             files: ui-models.spec.js
           - group: robustness
-            files: robustness.spec.js ui-robustness.spec.js
+            files: robustness.spec.js
           - group: ComfyUI contract and old workflows
-            files: contract.spec.js compat.spec.js
+            files: contract.spec.js
     steps:
       - uses: actions/checkout@v7
 

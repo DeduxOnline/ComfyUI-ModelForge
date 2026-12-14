@@ -1,5 +1,4 @@
-// The look of what DiceForge draws in and at nodes (the panels of Random Image and Danbooru Tag Enhancer, the
-// ⋯ menus, the autocomplete), taken from ComfyUI's own palette variables, so it follows the palette the user picks (dark, light or their
+// The look of what DiceForge draws in and at nodes (the ⋯ menus, the panels), taken from ComfyUI's own palette variables, so it follows the palette the user picks (dark, light or their
 // own) as the core widgets do, with nothing to redraw. Panels get the class df-ui, popups df-ui df-pop.
 //
 // Classic nodes take the palette's base colors (--comfy-input-bg and --input-text, as the core text fields do) and LiteGraph's widget

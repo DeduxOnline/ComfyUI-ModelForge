@@ -68,9 +68,9 @@ def test_lines_that_are_errors_or_worth_a_look():
 
 
 def test_random_is_fine_where_sonar_lets_it_be():
-    allowed = review_checks.random_allowed()
-    assert "DiceForge/seed_modes.py" in allowed
-    assert review_checks.added_line_findings("DiceForge/seed_modes.py", [(1, "import random")], allowed) == []
+    allowed = {"DiceForge/seeded.py"} # DiceForge has none now: the rule still holds for a file Sonar is told to let be.
+    assert review_checks.random_allowed() == set()
+    assert review_checks.added_line_findings("DiceForge/seeded.py", [(1, "import random")], allowed) == []
     assert levels(review_checks.added_line_findings("DiceForge/other.py", [(1, "random.choice(items)")], allowed)) == [("WARN", "DiceForge/other.py", 1)]
 
 

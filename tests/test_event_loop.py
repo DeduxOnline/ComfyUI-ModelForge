@@ -5,14 +5,10 @@
 # shared file go one at a time, and keep each other's changes.
 import asyncio
 import builtins
-import io
 import os
 import tempfile
-import zipfile
-from concurrent.futures import ThreadPoolExecutor
 import pytest
-from PIL import Image
-from DiceForge import model_info, wildcards_api
+from DiceForge import model_info
 from test_robustness import ROUTES
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
@@ -38,18 +34,7 @@ def on_the_loop(monkeypatch):
     return found
 
 
-def zipped(files):
-    buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, "w") as archive:
-        for name, text in files.items():
-            archive.writestr(name, text)
-    return buffer.getvalue()
-
-
-def test_no_route_works_with_files_on_the_event_loop(api, wildcards, models, on_the_loop):
-    wildcards("color.txt", "red\nblue\n")
-    wildcards("pack.yaml", "pack:\n  pose: [sitting, standing]\n  other: [x]\n")
-    wildcards("folder/a.txt", "a\n")
+def test_no_route_works_with_files_on_the_event_loop(api, models, on_the_loop):
     models("loras", "style/ink.safetensors")
     models("loras", "style/old.safetensors")
     ink = "kind=loras&file=style/ink.safetensors"
@@ -60,28 +45,6 @@ def test_no_route_works_with_files_on_the_event_loop(api, wildcards, models, on_
         assert status < 400, (method, path, status, answer) # The route did its work, not refused it before any file.
         done.append(path)
         return answer
-    # The Wildcard Browser.
-    call("GET", "/diceforge/wildcards")
-    call("GET", "/diceforge/wildcards/file?name=color")
-    call("POST", "/diceforge/wildcards/file", {"name": "made", "text": "a\nb"})
-    call("POST", "/diceforge/wildcards/rename", {"name": "made", "to": "moved/made"})
-    undo = call("DELETE", "/diceforge/wildcards/file?name=moved/made")["undo"]
-    call("POST", "/diceforge/wildcards/restore", {"id": undo})
-    call("GET", "/diceforge/wildcards/yaml?file=pack.yaml")
-    call("POST", "/diceforge/wildcards/yaml", {"file": "pack.yaml", "text": "pack:\n  pose: [sitting, standing]\n  other: [x, y]\n"})
-    call("POST", "/diceforge/wildcards/picture?name=pack/pose", data=PNG)
-    call("GET", "/diceforge/wildcards/picture?name=pack/pose")
-    call("DELETE", "/diceforge/wildcards/picture?name=pack/pose")
-    call("GET", "/diceforge/wildcards/cards")
-    call("POST", "/diceforge/wildcards/favorite", {"name": "color", "favorite": True})
-    call("GET", "/diceforge/wildcards/search?q=re")
-    call("GET", "/diceforge/wildcards/preview?name=color")
-    call("POST", "/diceforge/wildcards/replace", {"find": "blue", "replace": "navy", "apply": True})
-    call("POST", "/diceforge/wildcards/convert", {"name": "folder", "to": "yaml"})
-    call("POST", "/diceforge/wildcards/convert", {"name": "folder", "to": "txt"})
-    call("POST", "/diceforge/wildcards/import", data=zipped({"zipped/z.txt": "z\n"}))
-    call("GET", "/diceforge/wildcards/export")
-    call("DELETE", "/diceforge/wildcards/yaml?file=pack.yaml")
     # Models: Model info, the browsers, files, the Civitai key.
     call("GET", "/diceforge/model-browser?kind=loras")
     call("GET", f"/diceforge/model-info?{ink}")
@@ -96,15 +59,6 @@ def test_no_route_works_with_files_on_the_event_loop(api, wildcards, models, on_
     for method, path in ROUTES: # And every route with nothing in it.
         api(method, path, {})
     assert on_the_loop == []
-
-
-def test_stars_clicked_at_once_are_all_kept(wildcards):
-    names = [f"w{index}" for index in range(24)]
-    for name in names:
-        wildcards(f"{name}.txt", "x\n")
-    with ThreadPoolExecutor(8) as pool:
-        list(pool.map(lambda name: wildcards_api.set_favorite(name, True), names))
-    assert wildcards_api.read_favorites() == set(names)
 
 
 def test_a_lookup_keeps_the_star_and_notes_saved_while_it_ran(api, models, monkeypatch):

@@ -1,32 +1,18 @@
-// End-to-end robustness on the real ComfyUI server: what DiceForge does under bad conditions that only a running server shows. Damaged files put
-// into the server's folders while it runs, junk and path-escaping HTTP requests through ComfyUI's own middleware, node errors (the server must keep
-// working after each), prompts ComfyUI refuses, many prompts queued at once, every seed mode through the queue, and text in any script.
+// End-to-end on a real ComfyUI: junk requests to every DiceForge route, names that try to reach outside the model folders, damaged model info.
 const fs = require("fs");
 const path = require("path");
-const { test, expect, runPrompt, shown, basePath, baseDir, writeFile } = require("./helpers");
+const { test, expect, runPrompt, basePath, baseDir, writeFile } = require("./helpers");
 const { REPO } = require("./settings");
 
 const MODES = ["random", "deck", "shuffle", "balanced", "combinations", "mutate"];
-const clip = (positive, negative = "", { seed = 0, mode = "random" } = {}) => ({
-  1: { class_type: "DiceForgeCLIPDualTextEncode", inputs: { positive, negative, seed, seed_mode: mode, trim: true } },
-  2: { class_type: "PreviewAny", inputs: { source: ["1", 3] } },
-  3: { class_type: "PreviewAny", inputs: { source: ["1", 4] } },
-});
-const sdxl = (inputs) => ({
-  1: { class_type: "DiceForgeSDXLResolutionList", inputs: { resolution: "Standard", "resolution.size": "1024 x 1024", seed: 0, rescale: "by percentage", "rescale.percent": 100, multiple: 8, batch: 1, ...inputs } },
-  2: { class_type: "PreviewAny", inputs: { source: ["1", 1] } },
-  3: { class_type: "PreviewAny", inputs: { source: ["1", 2] } },
-});
-const choice = ({ seed = 0, mode = "random", from = 1, to = 5 } = {}) =>
-  clip(`{${Array.from({ length: to - from + 1 }, (_, index) => from + index).join("|")}}`, "", { seed, mode });
 const DICEFORGE = (...parts) => basePath("user", "DiceForge", ...parts);
-// The server still runs prompts normally (after an error, a refused prompt or a damaged file).
+// The server still runs prompts normally (after an error or a damaged file).
 async function stillWorks(request) {
-  const seed = Math.floor(Math.random() * 1e9);
-  const result = await runPrompt(request, clip("alive {a|b}", "", { seed }));
+  const result = await runPrompt(request, { 1: { class_type: "EmptyImage", inputs: { width: 32, height: 32, batch_size: 1, color: 0 } },
+    2: { class_type: "PreviewImage", inputs: { images: ["1", 0] } } });
   expect(result.status).toBe("success");
-  expect(["alive a", "alive b"]).toContain(shown(result, "2"));
 }
+
 // Every DiceForge route, read from the Python sources, so a new route is tested without being listed here: [method, path].
 const ROUTES = fs.readdirSync(path.join(REPO, "DiceForge")).filter((file) => file.endsWith(".py")).flatMap((file) =>
   [...fs.readFileSync(path.join(REPO, "DiceForge", file), "utf8").matchAll(/@routes\.(get|post|delete)\("([^"]+)"\)/g)].map((match) => [match[1].toUpperCase(), match[2]]));
@@ -40,7 +26,7 @@ test.describe("@api robustness on the real server", () => {
     const bodies = ["not json", "", "[]", "5", "null", '"text"', '{"loras": 5}', '{"loras": [1, null, {"a": 1}]}', '{"items": [1, null, {"kind": 5, "file": []}]}',
       '{"kind": "loras", "file": "x", "user": [1]}', '{"name": 5}', '{"name": "ok", "stack": 5}', '{"name": "ok", "stack": {"rows": "x"}}', '{"name": ["a"]}',
       '{"name": "' + "x".repeat(5000) + '", "text": "y"}', '{"name": "' + "x".repeat(5000) + '", "stack": {"rows": []}}', "{".repeat(10000)];
-    expect(ROUTES.length, "routes found in the sources").toBeGreaterThan(20);
+    expect(ROUTES.length, "routes found in the sources").toBeGreaterThan(10);
     for (const [method, route] of ROUTES) {
       const tries = method === "POST" ? bodies.map((body) => [route, body]) : JUNK_QUERIES.map((query) => [route + query, null]);
       for (const [url, body] of tries) {
@@ -63,22 +49,14 @@ test.describe("@api robustness on the real server", () => {
       for (const name of escapes) {
         const encoded = encodeURIComponent(name);
         for (const response of [
-          await request.get(`/diceforge/wildcards/file?name=${encoded}`),
           await request.get(`/diceforge/model-preview?kind=loras&file=${encoded}`),
           await request.get(`/diceforge/model-info?kind=loras&file=${encoded}`),
-          await request.get(`/diceforge/wildcards/picture?name=${encoded}`),
-          await request.get(`/diceforge/wildcards/export?folder=${encoded}`),
-          await request.get(`/diceforge/wildcards/picture?name=e2e_escape/POSES/${encoded}`),
         ]) {
           expect(response.status(), name).toBeGreaterThanOrEqual(400);
           expect(await response.text(), name).not.toContain("secret\": true");
         }
         for (const response of [
-          await request.post("/diceforge/wildcards/file", { data: { name, text: "escaped" } }),
           await request.post("/diceforge/model-info", { data: { kind: "loras", file: name, user: { notes: "escaped" } } }),
-          await request.delete(`/diceforge/wildcards/file?name=${encoded}`),
-          await request.post("/diceforge/wildcards/rename", { data: { name, to: "escaped" } }),
-          await request.post("/diceforge/wildcards/rename", { data: { name: "weighted", to: name } }),
           await request.delete(`/diceforge/models/file?kind=loras&file=${encoded}`),
           await request.post("/diceforge/models/rename", { data: { kind: "loras", file: name, to: "escaped" } }),
         ]) expect(response.status(), name).toBeGreaterThanOrEqual(400);
@@ -111,106 +89,6 @@ test.describe("@api robustness on the real server", () => {
     }
   });
 
-  test("a node error stops only that prompt, with a clear message, and the server keeps working", async ({ request }) => {
-    const failures = [
-      [clip("${never_set}"), "Variable ${never_set} is used but never set"],
-      [clip("__nope_e2e__"), "Wildcard __nope_e2e__ not found"],
-      [clip("{" + "{".repeat(80) + "a" + "}".repeat(81)), "nested too deep"],
-      [clip("__outfit/${who}__"), "uses ${who}, which is not set"],
-      [{ 1: { class_type: "DiceForgeRandomImage", inputs: { folder: "(all)", seed: 0, path: basePath("nowhere") } },
-        2: { class_type: "PreviewAny", inputs: { source: ["1", 2] } } }, "Random Image"],
-    ];
-    for (const [prompt, message] of failures) {
-      const result = await runPrompt(request, prompt);
-      if (result.rejected) {
-        expect(JSON.stringify(result.rejected)).not.toContain("Traceback");
-      } else {
-        expect(result.status, JSON.stringify(prompt).slice(0, 80)).toBe("error");
-        if (message) expect(result.error).toContain(message);
-      }
-      await stillWorks(request);
-    }
-  });
-
-  test("prompts with invalid inputs are refused by ComfyUI before they run, and nothing breaks", async ({ request }) => {
-    // An unknown option of a nested list (rescale "sideways") is dropped by ComfyUI itself before the node runs: the node then gets no rescale,
-    // which is 100%. Documented here so a ComfyUI change in this shows up.
-    const sideways = await runPrompt(request, sdxl({ rescale: "sideways", "rescale.percent": 150 }));
-    expect(sideways.status).toBe("success");
-    expect([shown(sideways, "2"), shown(sideways, "3")]).toEqual(["1024", "1024"]);
-    const refused = [
-      clip("x", "", { mode: "nonsense" }),
-      sdxl({ "resolution.size": "1 x 1" }),
-      sdxl({ multiple: 7 }),
-      sdxl({ batch: 0 }),
-      choice({ seed: -1 }),
-    ];
-    for (const prompt of refused) {
-      const result = await runPrompt(request, prompt);
-      expect(result.rejected, JSON.stringify(prompt["1"].inputs).slice(0, 120)).toBeTruthy();
-    }
-    await stillWorks(request);
-  });
-
-  test("a damaged seed memory file is set aside and the remembering modes keep working", async ({ request }) => {
-    const memory = DICEFORGE("seed_memory.sqlite");
-    expect((await runPrompt(request, choice({ mode: "shuffle" }))).status).toBe("success"); // The file exists and is open.
-    const broken = () => fs.readdirSync(DICEFORGE()).filter((name) => name.startsWith("seed_memory.sqlite.broken-"));
-    const before = broken().length;
-    fs.writeFileSync(memory, "not a database ".repeat(500)); // Overwritten in place while the server has it open.
-    for (const [index, mode] of ["shuffle", "balanced"].entries()) expect((await runPrompt(request, choice({ seed: 3000 + index, mode }))).status, mode).toBe("success");
-    expect((await runPrompt(request, clip("{a|b|c}", "", { seed: 3002, mode: "mutate" }))).status).toBe("success");
-    fs.rmSync(memory);
-    fs.writeFileSync(memory, Buffer.alloc(8192, 0x5a)); // Replaced by another file: a new file at the same place.
-    const values = [];
-    for (let run = 0; run < 5; run++) {
-      const result = await runPrompt(request, choice({ seed: 4000 + run, mode: "shuffle", from: 10, to: 14 }));
-      expect(result.status).toBe("success");
-      values.push(shown(result, "2"));
-    }
-    expect(values.sort()).toEqual(["10", "11", "12", "13", "14"]); // A whole shuffle round: the new memory works.
-    expect(broken().length).toBeGreaterThan(before);
-    expect(fs.readFileSync(memory).subarray(0, 15).toString()).toBe("SQLite format 3"); // A real database again.
-  });
-
-  test("damaged and unusual wildcard files: the rest keeps working, the browser lists them, errors name the file", async ({ request }) => {
-    const folder = basePath("models", "wildcards", "e2e_damaged");
-    fs.mkdirSync(folder, { recursive: true });
-    try {
-      fs.writeFileSync(path.join(folder, "bom.txt"), "\ufeffalpha\r\nbeta\r\n");
-      fs.writeFileSync(path.join(folder, "cp1251.txt"), Buffer.from([0xea, 0xf0, 0xe0, 0xf1, 0xed, 0xfb, 0xe9, 0x0a])); // "красный" in Windows-1251.
-      fs.writeFileSync(path.join(folder, "broken.yaml"), "e2e_broken: [unclosed\n  - : :\n");
-      fs.writeFileSync(path.join(folder, "words.yaml"), "answers: [yes, no, 12:30, 0123]\n");
-      fs.writeFileSync(path.join(folder, "empty.txt"), "# only a comment\n\n");
-      writeFile("models/wildcards/e2e_damaged/цвет.txt", "красный\nсиний\n");
-      const list = await (await request.get("/diceforge/wildcards")).json();
-      const listed = Object.fromEntries(list.files.map((file) => [file.name, file]));
-      expect(listed["e2e_damaged/cp1251"].error).toContain("not UTF-8");
-      expect(listed["e2e_damaged/bom"].preview).toEqual(["alpha", "beta"]);
-      expect(listed.color.lines).toBe(4); // The others are listed as usual.
-      expect((await request.get("/diceforge/wildcards/file?name=e2e_damaged/cp1251")).status()).toBe(400);
-      expect((await request.get(`/diceforge/wildcards/file?name=${encodeURIComponent("e2e_damaged/цвет")}`)).status()).toBe(200);
-      const outputs = new Set();
-      for (let seed = 0; seed < 2; seed++) outputs.add(shown(await runPrompt(request, clip("__e2e_damaged/bom__", "", { seed, mode: "deck" })), "2"));
-      expect([...outputs].sort()).toEqual(["alpha", "beta"]); // No BOM in the first line.
-      const words = new Set();
-      for (let seed = 0; seed < 4; seed++) words.add(shown(await runPrompt(request, clip("__e2e_damaged/answers__", "", { seed, mode: "deck" })), "2"));
-      expect([...words].sort()).toEqual(["0123", "12:30", "no", "yes"]); // As written, not True/False/750/83.
-      const russian = new Set();
-      for (let seed = 0; seed < 2; seed++) russian.add(shown(await runPrompt(request, clip("__e2e_damaged/цвет__ платье", "", { seed, mode: "deck" })), "2"));
-      expect([...russian].sort()).toEqual(["красный платье", "синий платье"]);
-      let result = await runPrompt(request, clip("__e2e_damaged/cp1251__"));
-      expect(result.error).toMatch(/cp1251\.txt is not UTF-8/);
-      result = await runPrompt(request, clip("__e2e_damaged/empty__"));
-      expect(result.error).toContain("is empty");
-      result = await runPrompt(request, clip("__e2e_broken__"));
-      expect(result.error).toContain("not found"); // The broken yaml is skipped, not half read.
-      await stillWorks(request);
-    } finally {
-      remove(folder);
-    }
-  });
-
   test("damaged model info files don't break the browsers", async ({ request }) => {
     const info = DICEFORGE("model_info", "loras", "detail.safetensors.json");
     fs.mkdirSync(path.dirname(info), { recursive: true });
@@ -228,81 +106,4 @@ test.describe("@api robustness on the real server", () => {
       if (saved) fs.writeFileSync(info, saved);
     }
   });
-
-  test("many prompts queued at once all run, and deck still deals every line once per round", async ({ request }) => {
-    const prompts = [];
-    for (let seed = 0; seed < 4; seed++) prompts.push(runPrompt(request, clip("__color__", "", { seed: 1000 + seed, mode: "deck" })));
-    for (let index = 0; index < 18; index++) {
-      const mode = MODES[index % MODES.length];
-      prompts.push(runPrompt(request, clip(`{a|b|c} __hair/style__ ${index}`, "", { seed: index, mode })));
-      prompts.push(runPrompt(request, choice({ seed: index, mode: ["random", "deck", "shuffle", "balanced", "combinations"][index % 5], from: -5, to: 5 })));
-    }
-    const results = await Promise.all(prompts);
-    for (const result of results) expect(result.status).toBe("success");
-    expect(results.slice(0, 4).map((result) => shown(result, "2")).sort()).toEqual(["blue", "green", "red", "white"]); // Seeds 1000-1003: one round.
-    for (const result of results.slice(4)) {
-      const value = shown(result, "2");
-      if (/^-?\d+$/.test(value)) expect(Math.abs(Number(value))).toBeLessThanOrEqual(5);
-      else expect(value).toMatch(/^[abc] (bob cut|long hair) \d+$/);
-    }
-  });
-
-  test("every seed mode runs through the queue, and the same seed comes from the cache with the same prompt", async ({ request }) => {
-    const text = "{red|green|blue} {cat|dog} __color__";
-    for (const mode of MODES) {
-      const first = await runPrompt(request, clip(text, "", { seed: 5, mode }));
-      const second = await runPrompt(request, clip(text, "", { seed: 5, mode }));
-      expect(first.status, mode).toBe("success");
-      expect(shown(first, "2"), mode).toMatch(/^(red|green|blue) (cat|dog) (red|blue|green|white)$/);
-      expect(second.cached, mode).toContain("1"); // Every mode gives a seed its prompt again, so the cache is right.
-      expect(shown(second, "2"), mode).toBe(shown(first, "2"));
-    }
-    let last = shown(await runPrompt(request, clip("{a|b|c} {x|y} {1|2|3}", "", { seed: 500, mode: "mutate" })), "2").split(" ");
-    for (let run = 1; run <= 6; run++) { // Each run a new seed (increment): one change each.
-      const now = shown(await runPrompt(request, clip("{a|b|c} {x|y} {1|2|3}", "", { seed: 500 + run, mode: "mutate" })), "2").split(" ");
-      expect(now.filter((part, index) => part !== last[index]), `${last} -> ${now}`).toHaveLength(1); // Exactly one choice changes per run.
-      last = now;
-    }
-    const total = 3 * 2 * 4;
-    const all = new Set();
-    for (let seed = 0; seed < total; seed++) all.add(shown(await runPrompt(request, clip(text, "", { seed, mode: "combinations" })), "2"));
-    expect(all.size).toBe(total); // Every combination exactly once.
-  });
-
-  test("text in any script and emoji passes through the queue unchanged", async ({ request }) => {
-    const cases = [
-      ["портрет девушки, {рыжие|чёрные} волосы", ["портрет девушки, рыжие волосы", "портрет девушки, чёрные волосы"]],
-      ["猫の写真、{赤|青}", ["猫の写真、赤", "猫の写真、青"]],
-      ["🐱 + 🎲 = {✨|🔥}", ["🐱 + 🎲 = ✨", "🐱 + 🎲 = 🔥"]],
-      ["مرحبا {أ|ب}", ["مرحبا أ", "مرحبا ب"]],
-      ["a\u00a0b — “quotes” ‘x’ … ½ {é|ß}", ["a\u00a0b — “quotes” ‘x’ … ½ é", "a\u00a0b — “quotes” ‘x’ … ½ ß"]],
-    ];
-    for (const [text, possible] of cases) {
-      const seen = new Set();
-      for (let seed = 0; seed < 2; seed++) {
-        const result = await runPrompt(request, clip(text, `не ${text}`, { seed, mode: "deck" }));
-        expect(result.status, text).toBe("success");
-        expect(possible, text).toContain(shown(result, "2"));
-        expect(possible.map((option) => `не ${option}`), text).toContain(shown(result, "3"));
-        seen.add(shown(result, "2"));
-      }
-      expect(seen.size, text).toBe(2); // deck: both options over two seeds.
-    }
-  });
-
-  test("a big wildcard file deals quickly through the queue", async ({ request }) => {
-    const file = writeFile("models/wildcards/e2e_big.txt", Array.from({ length: 50000 }, (_, index) => `line ${index}`).join("\n"));
-    try {
-      const started = Date.now();
-      for (const mode of ["random", "deck", "shuffle", "balanced", "combinations"]) {
-        const result = await runPrompt(request, clip("__e2e_big__", "", { seed: 31337, mode }));
-        expect(result.status, mode).toBe("success");
-        expect(shown(result, "2")).toMatch(/^line \d+$/);
-      }
-      expect(Date.now() - started).toBeLessThan(30_000);
-    } finally {
-      remove(file);
-    }
-  });
-
 });

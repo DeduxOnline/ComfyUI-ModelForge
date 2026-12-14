@@ -1,6 +1,5 @@
 # Test setup: the DiceForge nodes run inside ComfyUI (folder_paths, comfy_api, nodes), so the tests import a real ComfyUI checkout. Set COMFYUI_PATH to
-# its folder, or keep this repository next to it (../ComfyUI) or inside its custom_nodes. Everything the nodes write (seed memory, model info, presets,
-# grids, saved images) goes to a temporary folder instead of ComfyUI's user and output folders, and the model and wildcard folders the tests use are
+# its folder, or keep this repository next to it (../ComfyUI) or inside its custom_nodes. Everything DiceForge writes (model info, keys) goes to a temporary folder instead of ComfyUI's user and output folders, and the model and wildcard folders the tests use are
 # temporary too, so the tests never touch your ComfyUI.
 import asyncio
 import json as json_module
@@ -48,10 +47,6 @@ for kind in ("checkpoints", "loras", "vae", "diffusion_models", "text_encoders",
     os.makedirs(os.path.join(TEMP, "models", kind), exist_ok=True)
 
 import DiceForge  # noqa: E402,F401  (the package, as ComfyUI loads it: every node module and its server routes)
-from DiceForge import clip_text_encode_pos_neg as prompts  # noqa: E402
-from DiceForge import seed_modes  # noqa: E402
-
-folder_paths.folder_names_and_paths["wildcards"] = ([os.path.join(TEMP, "wildcards")], set())
 
 
 # Property-based tests (Hypothesis): many generated inputs per test. Profiles: "default" (random examples, a different search each run), "ci" (the
@@ -67,19 +62,6 @@ settings.load_profile(os.environ.get("HYPOTHESIS_PROFILE", "default"))
 
 def pytest_sessionfinish(session, exitstatus):
     shutil.rmtree(TEMP, ignore_errors=True)
-
-
-@pytest.fixture(autouse=True)
-def fresh_memory():
-    """Every test starts with an empty seed memory (shuffle, balanced, mutate)."""
-    memory = seed_modes.MEMORY
-    with memory.lock:
-        if memory.connection is not None:
-            memory.connection.close()
-            memory.connection = None
-    if os.path.exists(memory.path):
-        os.remove(memory.path)
-    yield
 
 
 @pytest.fixture(autouse=True)
@@ -99,45 +81,11 @@ def offline_civitai(monkeypatch, tmp_path):
     model_manager.JOBS.clear()
 
 
-@pytest.fixture(autouse=True)
-def own_tag_lists(monkeypatch, tmp_path):
-    """Tag lists go to the test's folder, not the ComfyUI user folder."""
-    from DiceForge import tag_autocomplete
-    monkeypatch.setattr(tag_autocomplete, "TAGS_FOLDER", str(tmp_path / "tags"))
-    monkeypatch.setattr(tag_autocomplete, "TAGS_URL", "http://127.0.0.1:9/tags/{name}.csv")
-    monkeypatch.setattr(tag_autocomplete, "INDEX", tag_autocomplete.TagIndex())
-    monkeypatch.setattr(tag_autocomplete, "FAVORITES_FILE", str(tmp_path / "tag_favorites.json"))
-    from DiceForge import danbooru_enhancer
-    monkeypatch.setattr(danbooru_enhancer, "DANBOORU_URL", "http://127.0.0.1:9")
-    monkeypatch.setattr(danbooru_enhancer, "E621_URL", "http://127.0.0.1:9") # No test reaches e621 either.
-    monkeypatch.setattr(danbooru_enhancer, "INDEX", tag_autocomplete.INDEX)
-
-
 def write(path, text=""):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as file:
         file.write(text)
     return path
-
-
-@pytest.fixture
-def wildcards(tmp_path, monkeypatch):
-    """An empty wildcards folder; returns a function that writes name.txt (or any file) into it."""
-    folder = tmp_path / "wildcards"
-    folder.mkdir()
-    monkeypatch.setitem(folder_paths.folder_names_and_paths, "wildcards", ([str(folder)], set()))
-    from DiceForge import wildcards_api
-    monkeypatch.setattr(wildcards_api, "FAVORITES_FILE", str(tmp_path / "wildcard_favorites.json")) # Each test starts with no favorites.
-    monkeypatch.setattr(wildcards_api, "TRASH_FOLDER", str(tmp_path / "wildcards_trash")) # And an empty trash.
-    prompts.index_cache.update(signature=None, entries={})
-
-    def add(name, text):
-        path = write(str(folder / name), text)
-        prompts.wildcard_index(refresh=True)
-        return path
-
-    add.folder = folder
-    return add
 
 
 @pytest.fixture
@@ -165,7 +113,7 @@ def api():
     body instead (text or bytes, for requests that aren't JSON)."""
     from aiohttp import web
     from aiohttp.test_utils import TestClient, TestServer
-    from DiceForge import model_info, model_manager, sampler_presets, tag_autocomplete, wildcards_api
+    from DiceForge import model_info, model_manager, sampler_presets
 
     routes = web.RouteTableDef()
     fake_server = types.ModuleType("server")
@@ -173,7 +121,7 @@ def api():
     real_server = sys.modules.get("server")
     sys.modules["server"] = fake_server
     try:
-        for module in (wildcards_api, model_info, model_manager, sampler_presets, tag_autocomplete):
+        for module in (model_info, model_manager, sampler_presets):
             module.register_routes()
     finally:
         if real_server is None:

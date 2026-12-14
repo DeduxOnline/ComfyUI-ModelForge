@@ -13,10 +13,6 @@ SOURCE = ROOT / "DiceForge"
 
 # Places that look like a break and are not, each with the reason (path, a piece of the line, why).
 ALLOWED = [
-    ("DiceForge/web/prompt_highlight.js", "layer.innerHTML = highlightPrompt(",
-     "highlightPrompt builds the HTML from escapeHTML(text) pieces and its own class names (marksHTML)"),
-    ("DiceForge/web/wildcard_editor.js", "highlight.innerHTML = highlightWildcardFile(",
-     "highlightWildcardFile builds the HTML with marksHTML, which escapes every piece of text"),
 ]
 
 JS_RULES = [

@@ -101,6 +101,9 @@ nodes and features, a patch for fixes. Each version is a [release on GitHub](htt
   tests wait for what they check instead of a fixed time.
 
 ### Removed
+- DiceForge has no nodes any more. CLIP Dual Text Encode is gone. Wildcards to Text with the Wildcard Browser, autocomplete, highlighting,
+  Tag Browser and Syntax guide, and Danbooru Tag Enhancer, moved to ComfyUI-TagForge; SDXL Resolution List, Resolution Selector, Random Image
+  and Variation Seed to ComfyUI-ResolutionForge. Node ids are kept there. The model browsers' *+ Triggers* went with CLIP Dual Text Encode.
 - Prompt styles and Prompt history. KSampler's presets are one menu entry, **Sampler preset**, that sets the connected model's
   settings: no list to choose from and no presets of your own.
 - The seed modes outside the prompts: SDXL Resolution List's and Resolution Selector's `randomizer_mode` and Random Image's `seed_mode`.

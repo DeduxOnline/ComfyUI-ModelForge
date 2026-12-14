@@ -1,7 +1,6 @@
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
 import { MODEL_FILE, openModelInfo } from "./model_info.js";
-import { addPromptMenuItems, insertIntoNode } from "./wildcards.js";
 import { openCivitaiSearch } from "./civitai.js";
 import { dragSource, dropTarget, pickFolder } from "./move_dialog.js";
 import { addStyleOnce, askConfirm, asking, askText, background, element, openLink } from "./dom.js";
@@ -12,21 +11,19 @@ import { closeMenu, keysButton, keysOnQuestion, menuAt, menuOpen, slashToSearch,
 
 // Model browsers (node menu): LoRA, Checkpoint, Diffusion Model, Text Encoder and VAE Browser. The model files as cards with a preview, name, base model and trigger words from Civitai
 // (looked up by the file's hash, as in Model info), a folder tree, search and filters. What a card's button does depends on the node it was opened
-// from: "Use" puts the file in a loader's list, "+ Triggers" inserts a LoRA's trigger words into CLIP Dual Text Encode's
-// prompt. The browsers also manage the files (manage: true): ＋ Find on Civitai downloads new ones (civitai.js),
+// from: "Use" puts the file in a loader's list. The browsers also manage the files (manage: true): ＋ Find on Civitai downloads new ones (civitai.js),
 // ✎ renames one, ⇄ moves one to another folder (or drag its card onto a folder in the tree) and 🗑 deletes one, with its preview and Model info.
 // ☆ on a card makes it a favorite (kept in its Model info, so it goes with the file); ★ Favorites in the tree shows only those.
 // Several at once: Ctrl+click picks cards (Shift+click a range, or ☐ Select to pick with plain clicks), and the bar above the cards stars, moves
 // or deletes all of them; dragging a picked card onto a folder moves every picked one.
-const CLIP_NODE = "DiceForgeCLIPDualTextEncode";
 const BROWSERS = [
-  { kind: "loras", icon: "🎴", title: "LoRA", one: "LoRA", plural: "LoRAs", widget: /lora/i, triggers: true, manage: true },
-  { kind: "checkpoints", icon: "🗃️", title: "Checkpoint", one: "checkpoint", plural: "checkpoints", widget: /ckpt|checkpoint/i, triggers: false, manage: true },
-  { kind: "diffusion_models", icon: "🧊", title: "Diffusion Model", one: "diffusion model", plural: "diffusion models", widget: /unet|diffusion/i, triggers: false, manage: true,
+  { kind: "loras", icon: "🎴", title: "LoRA", one: "LoRA", plural: "LoRAs", widget: /lora/i, manage: true },
+  { kind: "checkpoints", icon: "🗃️", title: "Checkpoint", one: "checkpoint", plural: "checkpoints", widget: /ckpt|checkpoint/i, manage: true },
+  { kind: "diffusion_models", icon: "🧊", title: "Diffusion Model", one: "diffusion model", plural: "diffusion models", widget: /unet|diffusion/i, manage: true,
     civitaiHint: "Civitai lists diffusion models as Checkpoints: pick a version whose file is the diffusion model alone (often marked fp8, unet or \"model only\"); a full checkpoint belongs in the Checkpoint Browser." },
-  { kind: "text_encoders", icon: "🔤", title: "Text Encoder", one: "text encoder", plural: "text encoders", widget: /clip|text_encoder/i, skip: /vision/i, triggers: false,
+  { kind: "text_encoders", icon: "🔤", title: "Text Encoder", one: "text encoder", plural: "text encoders", widget: /clip|text_encoder/i, skip: /vision/i,
     manage: true, civitai: false },
-  { kind: "vae", icon: "🎨", title: "VAE", one: "VAE", plural: "VAEs", widget: /vae/i, triggers: false, manage: true },
+  { kind: "vae", icon: "🎨", title: "VAE", one: "VAE", plural: "VAEs", widget: /vae/i, manage: true },
 ];
 
 // The choices of a list widget, as names. The frontend keeps them as an array, but also takes a function or an object (its keys), and other
@@ -44,11 +41,10 @@ function valuesOf(widget) {
 // value alone is enough: the Asset API's widgets have no list, and other extensions keep the list in their own form.
 const isModelWidget = (widget, spec) => spec.widget.test(widget.name)
   && ((typeof widget.value === "string" && MODEL_FILE.test(widget.value)) || valuesOf(widget)?.some((value) => MODEL_FILE.test(value)) === true);
-// What a browser can do for a node: set a model list widget or insert trigger words. One target per model widget (DualCLIPLoader
+// What a browser can do for a node: set a model list widget. One target per model widget (DualCLIPLoader
 // has two text encoders); none when the node has nothing for this browser.
 function targetsOf(node, spec) {
   if (!node || spec.skip?.test(node.comfyClass ?? "")) return [];
-  if (node.comfyClass === CLIP_NODE) return spec.triggers ? [{ triggers: true }] : [];
   return (node.widgets ?? []).filter((widget) => isModelWidget(widget, spec)).map((model) => ({ model }));
 }
 const targetOf = (node, spec) => targetsOf(node, spec)[0] ?? null;
@@ -293,13 +289,6 @@ async function openBrowser(node, spec, target = targetOf(node, spec)) {
       } }, entry.file === target.model.value ? "In use" : "Use");
       use.disabled = entry.file === target.model.value;
       return [use];
-    }
-    if (target?.triggers) {
-      return [element("button", { class: "go", title: entry.trigger_words.length ? entry.trigger_words.join(", ") : "No trigger words known: look it up on Civitai or add your own in Info", onclick: () => {
-        if (!entry.trigger_words.length) return say(`${shortName(entry.file)}: no trigger words known. Look it up on Civitai, or add your own in 🛈 Info.`);
-        const field = insertIntoNode(node, entry.trigger_words.join(", "));
-        say(`Added the trigger words of ${shortName(entry.file)} to ${field}.`);
-      } }, "+ Triggers")];
     }
     return [];
   }
@@ -625,7 +614,7 @@ async function openBrowser(node, spec, target = targetOf(node, spec)) {
     }
   });
   for (const input of [search, base, tagFilter, sort]) input.addEventListener(input === search ? "input" : "change", draw);
-  const hint = target?.model ? `Use puts a ${what} in ${target.model.name}.` : target?.triggers ? `+ Triggers inserts a ${what}'s trigger words where the cursor was in the prompt.` : "";
+  const hint = target?.model ? `Use puts a ${what} in ${target.model.name}.` : "";
   const heading = element("h2", {}, `${spec.title} Browser`), dialog = element("div", { class: "dflb" });
   const stopSize = keepSize(dialog, `browser.${kind}`, heading);
   back.append(dialog);
@@ -665,7 +654,6 @@ async function openBrowser(node, spec, target = targetOf(node, spec)) {
 app.registerExtension({
   name: "DiceForge.ModelBrowser",
   getNodeMenuItems(node) {
-    if (node.comfyClass === CLIP_NODE) return []; // In its Browse group (below).
     return BROWSERS.flatMap((spec) => {
       const targets = targetsOf(node, spec);
       return targets.map((target) => ({ content: "Browse " + spec.plural + (targets.length > 1 ? " (" + target.model.name + ")" : ""),
@@ -673,5 +661,4 @@ app.registerExtension({
     });
   },
 });
-addPromptMenuItems("Browse", 3, (node) => (node.comfyClass === CLIP_NODE ? [{ content: "LoRAs", callback: () => openBrowser(node, BROWSERS[0], { triggers: true }) }] : []));
 

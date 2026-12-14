@@ -3,7 +3,7 @@
 [project]
 name = "comfyui-diceforge"
 version = "1.0.0"
-description = "Controlled randomness for ComfyUI: seed modes (deck, shuffle, balanced, combinations, mutate) for prompts and wildcards; wildcards with autocomplete and Danbooru tags; model browsers with Civitai; variation seeds."
+description = "Tools for model files in ComfyUI: model browsers with Civitai previews and downloads, Model info and a KSampler preset."
 license = { file = "LICENSE" }
 readme = "README.md"
 requires-python = ">=3.10"

@@ -24,4 +24,4 @@ def test_a_javascript_file_parses(path, tmp_path):
 
 
 def test_the_files_are_found():
-    assert len([path for path in FILES if "web" in path]) > 20 and any(path.endswith(".spec.js") for path in FILES)
+    assert len([path for path in FILES if "web" in path]) > 10 and any(path.endswith(".spec.js") for path in FILES)

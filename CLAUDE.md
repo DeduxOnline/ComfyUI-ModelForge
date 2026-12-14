@@ -173,9 +173,10 @@ Development → Agents). The author's computer has no Node.js: run `e2e/qa` ther
 
 ## The `simple-version` branch
 
-A cut-down pack (2026-12-03, tag `Simple` marks the commit before the cut): the prompt nodes, the two resolution nodes, Random Image and
-Variation Seed; Danbooru Tag Enhancer is deprecated. Prompt styles, Prompt history and your own sampler presets are gone too. Don't bring the removed nodes back without being asked. Pushes here don't start CI:
-`gh workflow run tests.yml --ref simple-version`.
+A pack without nodes (2026-12-14; tag `Simple` marks the commit before the cuts): the model browsers, Model info, Civitai downloads and the
+KSampler preset. The prompt nodes and tools live in `ComfyUI-TagForge`, sizes, Random Image and Variation Seed in `ComfyUI-ResolutionForge`
+(both private, next to this folder). Don't bring them back without being asked; much of this file above still describes the full pack of `main`.
+Pushes here don't start CI: `gh workflow run tests.yml --ref simple-version`.
 
 ## Where the work stands (October 2026)
 
