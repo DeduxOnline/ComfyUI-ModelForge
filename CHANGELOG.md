@@ -102,6 +102,11 @@ nodes and features, a patch for fixes. Each version is a [release on GitHub](htt
   prompt highlight, sampler names from a picture, styles, presets for a model, tags, Clean up) have fast unit tests, and four end-to-end
   tests wait for what they check instead of a fixed time.
 
+### Fixed
+
+- On a newer ComfyUI frontend the confirm and text dialogs (deleting or renaming a model) opened hidden under the model browser, so
+  nothing seemed to happen.
+
 ### Removed
 - DiceForge has no nodes any more. CLIP Dual Text Encode is gone. Wildcards to Text with the Wildcard Browser, autocomplete, highlighting,
   Tag Browser and Syntax guide, and Danbooru Tag Enhancer, moved to ComfyUI-TagForge; SDXL Resolution List, Resolution Selector, Random Image

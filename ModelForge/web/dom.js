@@ -51,6 +51,11 @@ function raiseNewDialog(before) {
     dialog.style.setProperty("z-index", "10002", "important");
     const overlay = dialog.previousElementSibling;
     if (overlay && !overlay.matches(DIALOGS) && getComputedStyle(overlay).position === "fixed") overlay.style.setProperty("z-index", "10001", "important");
+    // Newer frontends put the dialog and its overlay in a layer of their own with its own z-index, which holds both under ours: raise it too. It goes
+    // with the dialog, so nothing has to be put back.
+    for (let layer = dialog.parentElement; layer && layer !== document.body; layer = layer.parentElement) {
+      if (getComputedStyle(layer).zIndex !== "auto") layer.style.setProperty("z-index", "10002", "important");
+    }
   };
   requestAnimationFrame(look);
 }
