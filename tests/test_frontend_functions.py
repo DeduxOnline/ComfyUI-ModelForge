@@ -64,6 +64,10 @@ def test_a_model_gets_the_preset_of_its_family():
         ("sdxl_base.safetensors", None): None,
         ("my_merge.safetensors", "Illustrious"): "Illustrious", # From Civitai's base model.
         ("noob_vpred.safetensors", "SDXL 1.0"): "NoobAI (v-pred)", # A base that names no family: the file's name.
+        ("animagineXL40.safetensors", None): None, # Not Anima, though the name starts the same.
+        ("animaPencilXL_v500.safetensors", "SDXL 1.0"): None,
+        ("my_anima_mix.safetensors", "SDXL 1.0"): None, # Civitai lists it under another base.
+        ("fnMixAnimaTurbo_v41.safetensors", None): "Anima Turbo",
     }
     source = js_source("sampler_presets.js", "presetNameFor")
     assert run(source, "presetNameFor", [list(args) for args in cases]) == list(cases.values())

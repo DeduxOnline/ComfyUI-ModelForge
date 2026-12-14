@@ -111,6 +111,18 @@ for (const vue of [true, false]) {
       await page.keyboard.press("Escape");
     });
 
+    test("A card's ↻ Civitai asks Civitai again", async ({ page }) => {
+      const [loader] = await addNodes(page, [{ type: "LoraLoader" }]);
+      await clickMenu(page, loader, "ModelForge.ModelBrowser", "LoRAs");
+      const button = page.locator(".dflb .card", { hasText: "flux_film" }).locator("button.look-up");
+      await expect(button).toHaveText(/Civitai$/);
+      if ((await button.textContent()).startsWith("🔍")) await button.click(); // Not looked up yet on this server.
+      await expect(button).toHaveText("↻ Civitai");
+      const [request] = await Promise.all([page.waitForRequest((sent) => sent.url().includes("/modelforge/model-info?")), button.click()]);
+      expect(request.url()).toContain("refresh=1");
+      await page.keyboard.press("Escape");
+    });
+
     test("LoRA Browser folders open and close, and stay so", async ({ page }) => {
       const top = `tree_${vue ? "vue" : "classic"}`;
       for (const file of ["a/one", "a/deep/two", "b/three"]) writeFile(`models/loras/${top}/${file}.safetensors`, `${top} ${file}`);

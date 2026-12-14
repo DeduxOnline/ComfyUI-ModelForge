@@ -163,6 +163,16 @@ def stored_info(kind, name):
     if info.get("size") != stat.st_size or info.get("mtime") != stat.st_mtime:
         info = {"user": info.get("user", {}), "favorite": info.get("favorite") is True, "size": stat.st_size, "mtime": stat.st_mtime}
     return path, info
+# Civitai asked again: what to keep, and why nothing was updated (or None). Offline, or a file Civitai took down, keeps what was known.
+def kept_civitai(old, new):
+    if not old.get("found"):
+        return new, None
+    if not new.get("found"):
+        return old, f"Civitai could not be reached: {new['error']}" if new.get("error") else "Civitai no longer lists this file."
+    if old.get("model_id") == new.get("model_id") and not new.get("details_checked"): # The model's page failed this time.
+        details = {key: old[key] for key in ("tags", "stats", "creator", "versions", "updated", "details_checked") if key in old}
+        return {**details, **new}, None
+    return new, None
 async def model_info(kind, name, refresh=False):
     path, info = await in_thread(stored_info, kind, name)
     if not info.get("sha256"):
@@ -170,13 +180,14 @@ async def model_info(kind, name, refresh=False):
         info["sha256"] = await in_thread(sha256_of, path) # Big files take a while.
         logging.info(f"[ModelForge] Model info: sha256 of {name} in {time.time() - started:.1f}s")
     civitai = info.get("civitai") or {}
+    failed = None
     if refresh or not civitai or civitai.get("error"):
-        info["civitai"] = await civitai_lookup(info["sha256"])
+        info["civitai"], failed = kept_civitai(civitai, await civitai_lookup(info["sha256"]))
     elif civitai.get("found") and not civitai.get("details_checked"): # The model's details (tags, stats) failed last time: only those again.
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=30), trust_env=True) as session:
             info["civitai"] = {**civitai, **await civitai_model_details(session, civitai.get("model_id"))}
     info = await in_thread(store_lookup, kind, name, info)
-    return {"kind": kind, "file": name, **info}
+    return {"kind": kind, "file": name, **info, **({"not_refreshed": failed} if failed else {})}
 def local_preview_of(kind, name):
     path = model_path(kind, name) if kind in KINDS else None
     return path and local_preview(path, set(os.listdir(os.path.dirname(path))))
@@ -242,12 +253,15 @@ def civitai_found(civitai, user):
         "updated": civitai.get("updated") or "" if found else "",
         "newer": newer_version(civitai) if found else None,
     }
-# The newest version on Civitai when it isn't yours (and came out after yours): "an update is out".
+# The newest version on Civitai for your version's base model when it isn't yours (and came out after yours): "an update is out". A model page often
+# has versions for other base models too (an SDXL LoRA's page gets an Anima one), which are not updates of your file.
 def newer_version(civitai):
     versions = civitai.get("versions") or []
     mine = next((version for version in versions if version.get("id") == civitai.get("version_id")), None)
-    newest = versions[0] if versions else None
-    if not mine or not newest or newest is mine or newest.get("published", "") <= mine.get("published", ""):
+    if not mine:
+        return None
+    newest = next(version for version in versions if version.get("base_model") == mine.get("base_model"))
+    if newest is mine or newest.get("published", "") <= mine.get("published", ""):
         return None
     return {"id": newest["id"], "name": newest.get("name", ""), "url": f"https://civitai.com/models/{civitai.get('model_id')}?modelVersionId={newest['id']}"}
 def model_list(kind):

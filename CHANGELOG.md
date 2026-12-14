@@ -106,6 +106,14 @@ nodes and features, a patch for fixes. Each version is a [release on GitHub](htt
 
 - On a newer ComfyUI frontend the confirm and text dialogs (deleting or renaming a model) opened hidden under the model browser, so
   nothing seemed to happen.
+- Deleting more than 10 models at once lost all but the last 10 for good: a batch is now kept as a whole until ComfyUI restarts.
+- A delete, rename or move that failed halfway (a preview open in another program) left the model in the trash without ↶ Undo, or half
+  renamed. The files now move together or not at all.
+- On Windows, renaming or moving a model in a subfolder put a name ComfyUI doesn't list into the loader ("Value not in list").
+- **Refresh from Civitai** replaced what was known about a model with "not found" when Civitai couldn't be reached or had taken it down.
+- A card's **↻ Civitai** showed the saved data again instead of asking Civitai.
+- A version for another base model (a Krea 2 version of your Anima LoRA) counted as an update.
+- The sampler preset's Auto took SDXL models such as Animagine or animaPencil for Anima.
 
 ### Removed
 - DiceForge has no nodes any more. CLIP Dual Text Encode is gone. Wildcards to Text with the Wildcard Browser, autocomplete, highlighting,

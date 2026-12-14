@@ -154,6 +154,21 @@ def test_civitai_details_keep_tags_counts_creator_and_versions():
                                                           "versions": [], "updated": ""})
 
 
+def test_a_version_for_another_base_model_is_not_an_update():
+    civitai = {**civitai_summary(CIVITAI_VERSION), **model_info.civitai_details(INK_PAGE)}
+    civitai["versions"] = [{**civitai["versions"][0], "base_model": "Krea 2"}, *civitai["versions"][1:]]
+    assert model_info.newer_version(civitai) is None
+
+
+@pytest.mark.parametrize("answer, why", [({"found": False, "error": "offline"}, "could not be reached"), ({"found": False}, "no longer lists")])
+def test_a_refresh_that_fails_keeps_what_was_known(answer, why):
+    old = {"found": True, "model_id": 1, "model_name": "Ink", "tags": ["ink"], "details_checked": 1}
+    kept, note = model_info.kept_civitai(old, answer)
+    assert kept == old and why in note
+    kept, note = model_info.kept_civitai(old, {"found": True, "model_id": 1, "model_name": "Ink 2"}) # The model's page failed.
+    assert note is None and kept["model_name"] == "Ink 2" and kept["tags"] == ["ink"]
+
+
 def test_a_newer_version_than_yours_is_named():
     civitai = {**civitai_summary(CIVITAI_VERSION), **model_info.civitai_details(INK_PAGE)}
     assert model_info.newer_version(civitai) == {"id": 23, "name": "v3", "url": "https://civitai.com/models/11?modelVersionId=23"}

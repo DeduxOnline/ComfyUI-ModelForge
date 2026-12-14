@@ -102,11 +102,13 @@ async function fetchList(kind) {
   if (!response.ok) throw new Error(await response.text());
   return (await response.json()).files;
 }
-// Hash + Civitai lookup of one file (the Model info route), then its card data again from the list.
-async function lookUp(kind, file) {
-  const response = await api.fetchApi(`/modelforge/model-info?kind=${kind}&file=${encodeURIComponent(file)}`);
+// Hash + Civitai lookup of one file (the Model info route), then its card data again from the list. refresh: ask Civitai again about a file it
+// already answered for. note: why nothing was updated.
+async function lookUp(kind, file, refresh = false) {
+  const response = await api.fetchApi(`/modelforge/model-info?kind=${kind}&file=${encodeURIComponent(file)}${refresh ? "&refresh=1" : ""}`);
   if (!response.ok) throw new Error(await response.text());
-  return (await fetchList(kind)).find((entry) => entry.file === file);
+  const { not_refreshed: note } = await response.json();
+  return { entry: (await fetchList(kind)).find((entry) => entry.file === file), note };
 }
 
 // target: what the buttons do (targetOf for a node's menu).
@@ -255,9 +257,9 @@ async function openBrowser(node, spec, target = targetOf(node, spec)) {
   }
   async function batchDelete() {
     if (!(await askConfirm(`Delete ${picked.size} ${picked.size === 1 ? what : spec.plural}, with their previews and info? (↶ Undo brings them back until ComfyUI restarts.)`))) return;
-    const undo = [];
+    const undo = [], group = `${Date.now()}-${picked.size}`; // The trash keeps the whole batch together, however big.
     const result = await eachPicked("Deleting", async (file) => {
-      const deleted = await call(`/modelforge/models/file?kind=${kind}&file=${encodeURIComponent(file)}`, { method: "DELETE" });
+      const deleted = await call(`/modelforge/models/file?kind=${kind}&file=${encodeURIComponent(file)}&batch=${group}`, { method: "DELETE" });
       if (deleted.undo) undo.push(deleted.undo);
     });
     picked.clear();
@@ -404,8 +406,10 @@ async function openBrowser(node, spec, target = targetOf(node, spec)) {
       lookUpButton.disabled = true;
       lookUpButton.textContent = "Looking up…";
       try {
-        replaceEntry(await lookUp(kind, entry.file));
+        const { entry: found, note } = await lookUp(kind, entry.file, entry.checked);
+        replaceEntry(found);
         draw();
+        if (note) say(`${shortName(entry.file)}: ${note} What was known is kept.`);
       } catch (error) {
         say(`${shortName(entry.file)}: ${error.message}`);
         lookUpButton.textContent = "Look up failed";
@@ -604,7 +608,7 @@ async function openBrowser(node, spec, target = targetOf(node, spec)) {
     for (const [index, file] of queue.entries()) {
       if (stopped) break;
       say(`Looking up ${index + 1} of ${queue.length}: ${shortName(file)} (hashing a large file takes a few seconds)…`);
-      try { replaceEntry(await lookUp(kind, file)); } catch (error) { say(`${shortName(file)}: ${error.message}`); }
+      try { replaceEntry((await lookUp(kind, file)).entry); } catch (error) { say(`${shortName(file)}: ${error.message}`); }
       if (back.isConnected) draw(), (lookAll.textContent = "Stop");
     }
     stopLookUp = null;

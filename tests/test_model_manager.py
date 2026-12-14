@@ -217,7 +217,7 @@ def test_rename_moves_the_file_with_its_preview_and_info(api, models):
     stat = os.stat(path)
     write_info("loras", "style/ink.safetensors", {"user": {"notes": "mine"}, "size": stat.st_size, "mtime": stat.st_mtime, "sha256": "abc"})
     status, body = api("POST", "/modelforge/models/rename", {"kind": "loras", "file": "style/ink.safetensors", "to": "ink/ink v2"})
-    assert status == 200 and body == {"renamed": "style/ink.safetensors", "to": "ink/ink v2.safetensors"}
+    assert status == 200 and body == {"renamed": "style/ink.safetensors", "to": os.path.normpath("ink/ink v2.safetensors")}
     loras = models.root / "loras"
     assert sorted(os.listdir(loras / "ink")) == ["ink v2.civitai.info", "ink v2.preview.png", "ink v2.safetensors"]
     assert os.listdir(loras / "style") == ["keep.safetensors"]
@@ -329,7 +329,7 @@ def test_model_favorites_go_with_the_file(api, models):
 @pytest.mark.parametrize("kind", ["vae", "text_encoders"])
 def test_vae_and_text_encoders_are_renamed_moved_and_deleted(api, models, kind):
     models(kind, "t5xxl.safetensors", b"encoder")
-    assert api("POST", "/modelforge/models/rename", {"kind": kind, "file": "t5xxl.safetensors", "to": "flux/t5xxl"})[1]["to"] == "flux/t5xxl.safetensors"
+    assert api("POST", "/modelforge/models/rename", {"kind": kind, "file": "t5xxl.safetensors", "to": "flux/t5xxl"})[1]["to"] == os.path.normpath("flux/t5xxl.safetensors")
     assert os.path.isfile(models.root / kind / "flux" / "t5xxl.safetensors")
     assert api("DELETE", f"/modelforge/models/file?kind={kind}&file=flux/t5xxl.safetensors")[0] == 200
     assert not os.path.exists(models.root / kind / "flux" / "t5xxl.safetensors")
@@ -374,3 +374,31 @@ def test_the_model_trash_keeps_the_last_deletes_and_empties_at_start(api, models
     assert os.listdir(models.root / ".modelforge_trash") == []
     assert api("POST", "/modelforge/models/restore", {"kind": "loras", "id": undo[2]})[0] == 404
 
+
+def test_a_batch_of_deletes_is_kept_together(api, models, monkeypatch):
+    monkeypatch.setattr(model_manager, "TRASH_KEPT", 2)
+    undo = []
+    for name in ("a", "b", "c", "d"):
+        models("loras", f"{name}.safetensors", b"x")
+        undo.append(api("DELETE", f"/modelforge/models/file?kind=loras&file={name}.safetensors&batch=one")[1]["undo"])
+    assert sorted(os.listdir(models.root / ".modelforge_trash")) == sorted(undo) # More than TRASH_KEPT, all still there.
+    assert all(api("POST", "/modelforge/models/restore", {"kind": "loras", "id": trash_id})[0] == 200 for trash_id in undo)
+
+
+@pytest.mark.parametrize("change", ["delete", "rename"])
+def test_a_file_that_cant_be_moved_leaves_the_model_as_it_was(change, api, models, monkeypatch):
+    models("loras", "x.safetensors", b"x")
+    models("loras", "x.preview.png", b"p")
+    real = os.replace
+
+    def replace(source, destination):
+        if str(source).endswith(".preview.png"):
+            raise PermissionError(13, "in use")
+        real(source, destination)
+
+    monkeypatch.setattr(os, "replace", replace)
+    if change == "delete":
+        status, _ = api("DELETE", "/modelforge/models/file?kind=loras&file=x.safetensors")
+    else:
+        status, _ = api("POST", "/modelforge/models/rename", {"kind": "loras", "file": "x.safetensors", "to": "y"})
+    assert status == 400 and sorted(os.listdir(models.root / "loras")) == ["x.preview.png", "x.safetensors"]

@@ -152,7 +152,7 @@ function versionList(civitai) {
   return element("div", { class: "versions" }, ...civitai.versions.map((version) => {
     let state = VERSION_STATES.other;
     if (version.id === civitai.version_id) state = VERSION_STATES.mine;
-    else if (mine && version.published > mine.published) state = VERSION_STATES.newer;
+    else if (mine && version.base_model === mine.base_model && version.published > mine.published) state = VERSION_STATES.newer;
     return element("a", { class: `version ${state.className}`, href: `https://civitai.com/models/${civitai.model_id}?modelVersionId=${version.id}`,
       target: "_blank", rel: "noopener", title: [state.title, version.base_model, dateText(version.published)].filter(Boolean).join(" · ") },
     `${state.mark}${version.name}`);
@@ -187,6 +187,7 @@ function render(panel, info, close, load) {
     ["Hash (sha256)", element("code", {}, info.sha256)],
     ["Size", info.size >= 1024 ** 3 ? `${(info.size / 1024 ** 3).toFixed(2)} GB` : `${(info.size / 1024 ** 2).toFixed(1)} MB`],
     ["Civitai", civitaiCell],
+    ...(info.not_refreshed ? [["Not updated", element("span", { class: "muted" }, `${info.not_refreshed} What was known is kept.`)]] : []),
     ...(civitai.found ? [["Base model", civitai.base_model ?? "—"], ["Civitai trigger words", civitai.trigger_words?.length ? words : element("span", { class: "muted" }, "none")]] : []),
     ...(civitai.found && civitai.versions?.length ? [["Versions", versionList(civitai)]] : []),
     ...(civitai.found && (civitai.creator || civitai.updated) ? [["Creator, updated", [civitai.creator && `by ${civitai.creator}`, civitai.updated && `updated ${dateText(civitai.updated)}`].filter(Boolean).join(" · ")]] : []),

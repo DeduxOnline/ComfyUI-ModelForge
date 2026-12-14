@@ -1,4 +1,5 @@
 import asyncio
+import errno
 import hashlib
 import json
 import logging
@@ -80,6 +81,28 @@ def companions(path):
     base, folder = os.path.splitext(path)[0], os.path.dirname(path)
     present = set(os.listdir(folder))
     return [(ending, base + ending) for ending in COMPANIONS if os.path.basename(base + ending) in present]
+def move(source, destination):
+    try:
+        os.replace(source, destination)
+    except OSError as error:
+        if error.errno != errno.EXDEV: # Only another drive is copied: a file in use would be left in both places.
+            raise
+        shutil.move(source, destination)
+# All the files or none: when one can't be moved (open in another program), the ones already moved go back.
+def move_all(moves):
+    done = []
+    try:
+        for source, destination in moves:
+            os.makedirs(os.path.dirname(destination), exist_ok=True)
+            move(source, destination)
+            done.append((source, destination))
+    except OSError:
+        for source, destination in reversed(done):
+            move(destination, source)
+        raise
+# A name as ComfyUI's model lists have it (\ on Windows): a loader set to the other form fails with "Value not in list".
+def listed_name(name):
+    return name.replace("/", os.sep)
 # Update: a new name (the extension stays; "a/b" moves it to the folder a), in the same model folder. The previews, the other info files and the
 # Model info entry (notes, Civitai data, hash) go with it.
 def rename_model(kind, name, to):
@@ -95,7 +118,7 @@ def rename_model(kind, name, to):
     new_name = relative_name(root, target)
     same = os.path.normcase(target) == os.path.normcase(path)
     if same and target == path:
-        return {"renamed": name, "to": new_name}
+        return {"renamed": name, "to": listed_name(new_name)}
     moves = [(path, target)] + [(companion, os.path.splitext(target)[0] + ending) for ending, companion in companions(path)]
     for source, destination in moves:
         if os.path.exists(destination) and os.path.normcase(destination) != os.path.normcase(source):
@@ -103,19 +126,16 @@ def rename_model(kind, name, to):
     shadow = folder_paths.get_full_path(kind, new_name)
     if shadow and os.path.normcase(os.path.abspath(shadow)) != os.path.normcase(path): # The same name in another model folder.
         raise web.HTTPConflict(text=f"Models: {new_name} already exists ({shadow}).")
-    os.makedirs(os.path.dirname(target), exist_ok=True)
-    for source, destination in moves:
-        os.replace(source, destination)
     old_info, new_info = info_file(kind, name), info_file(kind, new_name)
     if os.path.isfile(old_info) and old_info != new_info:
-        os.makedirs(os.path.dirname(new_info), exist_ok=True)
-        os.replace(old_info, new_info)
+        moves.append((old_info, new_info))
+    move_all(moves)
     remove_empty_folders(os.path.dirname(path), root)
     drop_list_cache(kind)
-    return {"renamed": name, "to": new_name}
+    return {"renamed": name, "to": listed_name(new_name)}
 # Deleted models wait in a trash folder next to their model folder (models/.modelforge_trash for models/loras: on the same drive, so moving a
-# model there takes no time and no space), so a delete can be undone. The last TRASH_KEPT are kept, and none after ComfyUI restarts: a delete
-# frees the space by then. A model folder whose parent can't take the trash (another drive, read-only) deletes at once, without undo.
+# model there takes no time and no space), so a delete can be undone. The last TRASH_KEPT deletes are kept (a batch of many models counts as
+# one), and none after ComfyUI restarts: a delete frees the space by then. A model folder whose parent can't take the trash (another drive, read-only) deletes at once, without undo.
 TRASH_NAME = ".modelforge_trash"
 TRASH_KEPT = 10
 TRASH_ID = re.compile(r"\d{19}-[0-9a-f]{8}")
@@ -142,8 +162,12 @@ def empty_trash(trash, kept=0):
         entries = sorted(name for name in os.listdir(trash) if TRASH_ID.fullmatch(name))
     except OSError:
         return
-    for name in entries[:len(entries) - kept] if kept else entries:
+    def batch_of(name):
+        return kept_deletes.get(name, {}).get("batch", name)
+    newest = set(list(dict.fromkeys(batch_of(name) for name in reversed(entries)))[:kept])
+    for name in [name for name in entries if batch_of(name) not in newest]:
         shutil.rmtree(os.path.join(trash, name), ignore_errors=True)
+        kept_deletes.pop(name, None)
 # When ComfyUI starts: the deletes of the last session are final.
 def empty_all_trash():
     kept_deletes.clear()
@@ -154,29 +178,37 @@ def empty_all_trash():
             continue
         for root in roots:
             empty_trash(trash_folder(root))
+# The model's files and its Model info entry into a delete's own trash folder, all of them or none.
+def into_trash(folder, entry, removed, info, batch):
+    files = [os.path.basename(file) for file in removed]
+    with open(os.path.join(folder, "meta.json"), "w", encoding="utf-8") as file:
+        json.dump({"kind": entry["kind"], "name": entry["name"], "files": files, "info": os.path.isfile(info)}, file)
+    moves = [(file, os.path.join(folder, os.path.basename(file))) for file in removed] # The same drive: only a new name.
+    if os.path.isfile(info):
+        moves.append((info, os.path.join(folder, "model_info.json")))
+    try:
+        move_all(moves)
+    except OSError:
+        shutil.rmtree(folder, ignore_errors=True)
+        raise
+    kept_deletes[os.path.basename(folder)] = {**entry, "folder": folder, "files": files, "info": os.path.isfile(os.path.join(folder, "model_info.json")),
+                                              "batch": str(batch)[:64] or os.path.basename(folder)}
+    empty_trash(os.path.dirname(folder), TRASH_KEPT)
 # Delete: the model file, its previews and info files, and its Model info entry, into the trash (see above); folders left empty go too.
-def delete_model(kind, name):
+def delete_model(kind, name, batch=""):
     path, root = existing(kind, name)
     removed = [path] + [companion for _ending, companion in companions(path)]
     info = info_file(kind, name)
     folder = new_trash(root)
     if folder is None:
-        for file in removed:
+        for file in removed[1:] + removed[:1]: # The model last: a file that can't go leaves it in place.
             os.remove(file)
         try:
             os.remove(info)
         except OSError:
             pass
     else:
-        with open(os.path.join(folder, "meta.json"), "w", encoding="utf-8") as file:
-            json.dump({"kind": kind, "name": name, "files": [os.path.basename(file) for file in removed], "info": os.path.isfile(info)}, file)
-        for file in removed:
-            os.replace(file, os.path.join(folder, os.path.basename(file))) # The same drive: only a new name.
-        if os.path.isfile(info):
-            shutil.move(info, os.path.join(folder, "model_info.json"))
-        kept_deletes[os.path.basename(folder)] = {"kind": kind, "name": name, "root": os.path.abspath(root), "folder": folder,
-                                                  "files": [os.path.basename(file) for file in removed], "info": os.path.isfile(os.path.join(folder, "model_info.json"))}
-        empty_trash(os.path.dirname(folder), TRASH_KEPT)
+        into_trash(folder, {"kind": kind, "name": name, "root": os.path.abspath(root)}, removed, info, batch)
     remove_empty_folders(os.path.dirname(path), root)
     drop_list_cache(kind)
     return {"deleted": name, "files": [os.path.basename(file) for file in removed], **({"undo": os.path.basename(folder)} if folder else {})}
@@ -194,12 +226,10 @@ def restore_model(kind, trash_id):
     target = inside(root, *name.split("/"))
     if os.path.exists(target) or folder_paths.get_full_path(kind, name):
         raise web.HTTPConflict(text=f"Models: there is a {name} again: rename it to bring the deleted one back.")
-    os.makedirs(os.path.dirname(target), exist_ok=True)
-    for file in files:
-        os.replace(os.path.join(folder, file), os.path.join(os.path.dirname(target), file))
+    moves = [(os.path.join(folder, file), os.path.join(os.path.dirname(target), file)) for file in files]
     if kept["info"] and os.path.isfile(os.path.join(folder, "model_info.json")):
-        os.makedirs(os.path.dirname(info_file(kind, name)), exist_ok=True)
-        shutil.move(os.path.join(folder, "model_info.json"), info_file(kind, name))
+        moves.append((os.path.join(folder, "model_info.json"), info_file(kind, name)))
+    move_all(moves)
     shutil.rmtree(folder, ignore_errors=True)
     kept_deletes.pop(trash_id, None)
     drop_list_cache(kind)
@@ -488,7 +518,7 @@ def register_routes():
     async def models_delete(request):
         query = request.rel_url.query
         try:
-            return web.json_response(await in_thread(delete_model, query.get("kind", ""), query.get("file")))
+            return web.json_response(await in_thread(delete_model, query.get("kind", ""), query.get("file"), query.get("batch", "")))
         except OSError as error:
             raise web.HTTPBadRequest(text=f"Models: can't delete: {error.strerror or error}.") from None
     @routes.post("/modelforge/models/restore")
