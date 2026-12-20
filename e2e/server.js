@@ -47,6 +47,9 @@ function startCivitai() {
   const json = (response, status, body) => { response.writeHead(status, { "Content-Type": "application/json" }); response.end(JSON.stringify(body)); };
   const server = http.createServer((request, response) => {
     const url = new URL(request.url, "http://127.0.0.1");
+    if (url.pathname === "/api/v1/models" && url.searchParams.get("ids")) { // Several model pages at once; the ones that don't exist are left out.
+      return json(response, 200, { items: url.searchParams.get("ids").split(",").map((id) => CIVITAI_PAGES[id]).filter(Boolean), metadata: {} });
+    }
     if (url.pathname === "/api/v1/models") {
       const query = (url.searchParams.get("query") || "").toLowerCase();
       const types = url.searchParams.getAll("types"); // LORA, LoCon, DoRA for LoRAs; Checkpoint for checkpoints and diffusion models.

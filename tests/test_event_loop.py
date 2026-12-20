@@ -54,6 +54,7 @@ def test_no_route_works_with_files_on_the_event_loop(api, models, on_the_loop):
     call("POST", "/modelforge/models/rename", {"kind": "loras", "file": "style/old.safetensors", "to": "style/older"})
     undo = call("DELETE", "/modelforge/models/file?kind=loras&file=style/older.safetensors")["undo"]
     call("POST", "/modelforge/models/restore", {"kind": "loras", "id": undo})
+    call("POST", "/modelforge/civitai/updates", {})
     call("POST", "/modelforge/civitai/key", {"key": ""})
     call("GET", "/modelforge/civitai/key")
     for method, path in ROUTES: # And every route with nothing in it.

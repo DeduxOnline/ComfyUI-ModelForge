@@ -76,6 +76,14 @@ def test_a_model_gets_the_preset_of_its_family():
 
 
 @needs_node
+def test_the_message_about_newer_versions_names_the_first_ones():
+    news = [{"file": f"style\\{name}.safetensors", "version": f"v{index}"} for index, name in enumerate("abcde")]
+    texts = run(js_source("updates.js", "updatesText"), "updatesText", [[news[:1]], [news]])
+    assert texts[0].startswith("1 of your models has a newer version on Civitai: a (v0).")
+    assert texts[1].startswith("5 of your models have a newer version on Civitai: a (v0), b (v1), c (v2) and 2 more.")
+
+
+@needs_node
 def test_the_question_before_a_delete_promises_undo_only_where_there_is_one():
     kept, lost = {"undoable": True}, {"undoable": False}
     notes = run(js_source("model_browser.js", "deleteNote"), "deleteNote", [[[kept]], [[kept, kept]], [[lost]], [[kept, lost]]])

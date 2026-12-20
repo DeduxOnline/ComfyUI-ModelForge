@@ -366,6 +366,26 @@ for (const vue of [true, false]) {
       }
     });
 
+    test("Opening ComfyUI asks Civitai for newer versions of known models, says so and shows them", async ({ page, request }) => {
+      expect((await lookUp(request, "loras", "style/ink.safetensors")).ok()).toBe(true);
+      const file = basePath("user", "DiceForge", "model_info", "loras", "style", "ink.safetensors.json"), saved = fs.readFileSync(file);
+      const info = JSON.parse(saved);
+      info.civitai.versions = info.civitai.versions.filter((version) => version.name === "v2"); // As looked up before v3 came out.
+      info.civitai.details_checked = 1;
+      try {
+        fs.writeFileSync(file, JSON.stringify(info));
+        await page.reload();
+        await expect(page.getByText("1 of your models has a newer version on Civitai: ink (v3).").first()).toBeVisible();
+        await openComfy(page, { vue });
+        const [loader] = await addNodes(page, [{ type: "LoraLoader" }]);
+        await clickMenu(page, loader, "ModelForge.ModelBrowser", "LoRAs");
+        await expect(page.locator(".dflb .card", { hasText: "Ink - v2" }).locator(".stats a.newer")).toHaveText("🆕 v3");
+        await page.keyboard.press("Escape");
+      } finally {
+        fs.writeFileSync(file, saved);
+      }
+    });
+
     test("LoRA Browser keeps its cards full size with many LoRAs", async ({ page }) => {
       const folder = `many_${vue ? "vue" : "classic"}`;
       for (let index = 0; index < 60; index++) writeFile(`models/loras/${folder}/lora_${String(index).padStart(2, "0")}.safetensors`, `${folder} ${index}`);

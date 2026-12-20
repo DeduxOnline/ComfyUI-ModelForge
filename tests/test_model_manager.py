@@ -47,6 +47,10 @@ class CivitaiStandIn(BaseHTTPRequestHandler):
                     305: version(305, file="archive.zip", host=host), 306: version(306, file="slow.safetensors", content=b"s" * 4096, host=host)}
         if url.path == "/api/v1/models" and parse_qs(url.query).get("baseModels") == ["Nope"]:
             return self.answer(400, {"error": "Invalid enum value for baseModels: Nope"})
+        if url.path == "/api/v1/models" and "ids" in parse_qs(url.query): # Several model pages at once; Civitai has only Neon's.
+            page = {"id": 30, "name": "Neon", "tags": ["neon"], "modelVersions": [{"id": 301, "name": "v1", "baseModel": "Illustrious", "publishedAt": "2026-02-01T00:00:00Z"},
+                                                                                  {"id": 311, "name": "v2", "baseModel": "Illustrious", "publishedAt": "2026-03-01T00:00:00Z"}]}
+            return self.answer(200, {"items": [page] if "30" in parse_qs(url.query)["ids"][0].split(",") else [], "metadata": {}})
         if url.path == "/api/v1/models":
             item = {"id": 30, "name": "Neon", "type": "LORA", "nsfw": False, "creator": {"username": "maker"}, "stats": {"downloadCount": 5, "thumbsUpCount": 2},
                     "modelVersions": [versions[301], version(310, name="v0", file="neon_old.safetensors", content=b"old", host=host), "junk"]}
@@ -440,6 +444,36 @@ def test_files_another_model_of_the_name_uses_stay(api, models):
     models("loras", "x.preview.png", b"p")
     assert api("DELETE", "/modelforge/models/file?kind=loras&file=x.safetensors")[0] == 200
     assert sorted(os.listdir(models.root / "loras")) == ["x.gguf", "x.preview.png"]
+
+
+def looked_up(models, name, model_id, checked):
+    stat = os.stat(models("loras", name))
+    civitai = {"found": True, "model_id": model_id, "version_id": 301, "model_name": "Neon", "details_checked": checked,
+               "versions": [{"id": 301, "name": "v1", "base_model": "Illustrious", "published": "2026-02-01T00:00:00Z"}]}
+    write_info("loras", name, {"user": {"notes": "mine"}, "size": stat.st_size, "mtime": stat.st_mtime, "civitai": civitai})
+
+
+def test_the_start_asks_civitai_for_newer_versions_of_known_models(api, models, civitai):
+    looked_up(models, "a.safetensors", 30, 1)
+    looked_up(models, "copy.safetensors", 30, 1)
+    looked_up(models, "gone.safetensors", 31, 1) # Its page is no longer on Civitai.
+    looked_up(models, "today.safetensors", 32, time.time()) # Asked today.
+    models("loras", "never.safetensors") # Not looked up: not hashed here.
+    status, answer = api("POST", "/modelforge/civitai/updates", {})
+    assert status == 200 and answer["checked"] == 2
+    assert answer["newer"] == [{"kind": "loras", "file": name, "version": "v2"} for name in ("a.safetensors", "copy.safetensors")]
+    path, query, _auth = civitai.requests[0]
+    assert len(civitai.requests) == 1 and path == "/api/v1/models" and query["ids"] == ["30,31"] and query["nsfw"] == ["true"]
+    entries = {entry["file"]: entry for entry in api("GET", "/modelforge/model-browser?kind=loras")[1]["files"]}
+    assert entries["a.safetensors"]["newer"]["name"] == "v2" and entries["gone.safetensors"]["newer"] is None and entries["gone.safetensors"]["found"]
+    assert read_info("loras", "a.safetensors")["user"] == {"notes": "mine"} and read_info("loras", "never.safetensors") == {}
+    assert api("POST", "/modelforge/civitai/updates", {})[1] == {"checked": 0, "newer": []} and len(civitai.requests) == 1 # A restart asks nothing.
+
+
+def test_a_start_without_civitai_keeps_what_was_known(api, models):
+    looked_up(models, "a.safetensors", 30, 1)
+    assert api("POST", "/modelforge/civitai/updates", {}) == (200, {"checked": 0, "newer": []})
+    assert read_info("loras", "a.safetensors")["civitai"]["details_checked"] == 1 # Asked again at the next start.
 
 
 def test_undoing_a_move_next_to_another_model_of_the_name_takes_the_files_back(api, models):

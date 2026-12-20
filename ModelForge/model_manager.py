@@ -15,7 +15,7 @@ from aiohttp import web
 from .files import remove_empty_folders, root_in, trash_possible
 from .http_read import read_text, read_up_to
 from .model_info import (INFO_CHANGES, PREVIEW_ENDINGS, WINDOWS_DEVICE, civitai_details, civitai_summary, info_file, local_preview, model_path,
-                         read_info, thumbnail, update_info, write_info)
+                         newer_version, read_info, stored_info, thumbnail, update_info, write_info)
 from .routes import get_routes, in_thread, json_body
 # Managing the model files of the LoRA, Checkpoint and Diffusion Model Browsers (web/model_browser.js, web/civitai.js): Create is finding a model on
 # Civitai and downloading it (with its Civitai data and a preview, so the browser shows it at once), Read is the browser and Model info, Update is
@@ -39,6 +39,9 @@ MAX_DOWNLOADS = 3 # Downloads running at the same time.
 PREVIEW_BYTES = 20 * 1024 * 1024 # A Civitai preview image at most.
 JOBS, TASKS = {}, {} # Downloads of this session by id: what the browser shows, and the task doing it.
 SAVING = set() # Downloads whose file is whole and being saved.
+UPDATES_EVERY = 12 * 3600 # Seconds a model's Civitai page is taken as current: the first start of a day asks again, a restart doesn't.
+UPDATES_AT_ONCE = 25 # Model pages in one request: 0.15 MB each or so.
+UPDATES = asyncio.Lock() # One check at a time: a second tab then finds every page current.
 
 
 class DownloadError(Exception):
@@ -350,6 +353,61 @@ async def search(kind, query="", base="", sort="", nsfw=False, cursor=""):
     return {"items": items, "next": metadata.get("nextCursor")}
 
 
+# The Civitai pages of the models already looked up, asked again when ComfyUI's page opens (web/updates.js), so a newer version shows (🆕) before
+# anyone asks for it. Many pages in one request, and nothing is hashed: a file never looked up is left out.
+def pages_to_ask():
+    pages = {} # Model id -> the files of that model.
+    for kind in MANAGED_KINDS:
+        for name in folder_paths.get_filename_list(kind):
+            try:
+                civitai = stored_info(kind, name)[1].get("civitai") or {} # Nothing for a file changed since its lookup.
+            except (OSError, web.HTTPException): # Gone since it was listed.
+                continue
+            model_id, checked = civitai.get("model_id"), civitai.get("details_checked")
+            current = isinstance(checked, (int, float)) and time.time() - checked < UPDATES_EVERY
+            if civitai.get("found") and isinstance(model_id, int) and not current:
+                pages.setdefault(model_id, []).append((kind, name))
+    return pages
+# What a page says now into the info of its file. Returns the newer version it names, or None when there is none or it was known before.
+def keep_page(kind, name, model_id, details):
+    news = []
+    def change(info):
+        civitai = info.get("civitai") or {}
+        if civitai.get("model_id") != model_id: # Looked up meanwhile, as another model.
+            return
+        info["civitai"] = {**civitai, **details}
+        before, now = newer_version(civitai), newer_version(info["civitai"])
+        if now and now["id"] != (before or {}).get("id"):
+            news.append({"kind": kind, "file": name, "version": now["name"]})
+    try:
+        update_info(kind, name, change)
+    except web.HTTPNotFound: # Renamed or deleted meanwhile.
+        pass
+    return news[0] if news else None
+def keep_pages(asked, answers):
+    checked = time.time() # Also for a page that is gone: what was known of it stays.
+    found = [keep_page(kind, name, model_id, {**answers.get(model_id, {}), "details_checked": checked}) for model_id, files in asked.items() for kind, name in files]
+    return [item for item in found if item]
+async def check_updates():
+    async with UPDATES:
+        pages = await in_thread(pages_to_ask)
+        ids, checked, newer, failed = list(pages), 0, [], 0
+        for start in range(0, len(ids), UPDATES_AT_ONCE):
+            asked = {model_id: pages[model_id] for model_id in ids[start:start + UPDATES_AT_ONCE]}
+            try: # nsfw: without it Civitai leaves out the models it rates so.
+                data = await civitai_json("/models", [("ids", ",".join(map(str, asked))), ("limit", "100"), ("nsfw", "true")])
+            except web.HTTPException as error:
+                logging.warning(f"[ModelForge] Civitai: newer versions not checked: {error.text}")
+                failed += 1
+                if failed > 1: # Offline, or Civitai is down: the next start asks.
+                    break
+                continue
+            answers = {item["id"]: civitai_details(item) for item in data.get("items") or [] if isinstance(item, dict) and isinstance(item.get("id"), int)}
+            newer += await in_thread(keep_pages, asked, answers)
+            checked += len(asked)
+    return {"checked": checked, "newer": newer}
+
+
 # Create, part 2: download a version into a model folder. The file is written as name.part and checked against Civitai's sha256 before it gets its
 # name, so a stopped or damaged download never shows up as a model. Its Civitai data and hash are saved for Model info, and the first image as preview.
 def public(job):
@@ -515,6 +573,9 @@ def register_routes():
         query = request.rel_url.query
         return web.json_response(await search(query.get("kind", "loras"), query.get("query", ""), query.get("base", ""), query.get("sort", ""),
                                               query_flag(query, "nsfw"), query.get("cursor", "")))
+    @routes.post("/modelforge/civitai/updates")
+    async def civitai_updates(request):
+        return web.json_response(await check_updates())
     @routes.post("/modelforge/civitai/download")
     async def civitai_download(request):
         body = await json_body(request)

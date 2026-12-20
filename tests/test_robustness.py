@@ -35,7 +35,8 @@ ROUTES = [("POST", "/modelforge/model-bases"), ("POST", "/modelforge/model-info"
           ("POST", "/modelforge/models/rename"), ("DELETE", "/modelforge/models/file?kind=loras&file=../x"), ("DELETE", "/modelforge/models/file"),
           ("POST", "/modelforge/civitai/download"), ("POST", "/modelforge/civitai/key"), ("GET", "/modelforge/civitai/key"), ("GET", "/modelforge/civitai/downloads"),
           ("DELETE", "/modelforge/civitai/downloads?id=x"), ("POST", "/modelforge/model-favorite"), ("GET", "/modelforge/sampler-presets"),
-          ("GET", "/modelforge/civitai/search?kind=embeddings&query=%00&sort=Nope"), ("POST", "/modelforge/models/restore")]
+          ("GET", "/modelforge/civitai/search?kind=embeddings&query=%00&sort=Nope"), ("POST", "/modelforge/models/restore"),
+          ("POST", "/modelforge/civitai/updates")]
 
 
 JUNK_BODIES = ["not json", "", "[]", "5", "null", '"text"', '{"loras": 5}', '{"loras": [1, null, {"a": 1}, "x.safetensors"]}', '{"items": 5}',

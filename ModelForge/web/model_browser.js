@@ -7,6 +7,7 @@ import { addStyleOnce, askConfirm, asking, askText, background, element, openLin
 import { blurSwitch, civitaiMedia } from "./media.js";
 import { dateText, statsChips } from "./civitai_meta.js";
 import { keepSize, recall, remember, scrollBack } from "./window_memory.js";
+import { updatesRunning } from "./updates.js";
 import { closeMenu, keysButton, keysOnQuestion, menuAt, menuOpen, slashToSearch, typingIn, withMenu } from "./menu.js";
 
 // Model browsers (node menu): LoRA, Checkpoint, Diffusion Model, Text Encoder and VAE Browser. The model files as cards with a preview, name, base model and trigger words from Civitai
@@ -687,6 +688,7 @@ async function openBrowser(node, spec, target = targetOf(node, spec)) {
     tagFilter.value = last.tag;
     if (tagFilter.value) draw();
   }
+  background(updatesRunning()?.then((answer) => { if (answer?.checked && back.isConnected) return reload(); })); // Opened before the check at the start is done.
   search.focus();
   search.setSelectionRange(search.value.length, search.value.length);
   const selectedCard = grid.querySelector(".card.sel");

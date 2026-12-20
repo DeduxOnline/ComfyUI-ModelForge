@@ -10,6 +10,6 @@ export async function request(path, options) {
 }
 
 // A toast (every frontend ModelForge works with has them: e2e/contract.spec.js checks it).
-export function toast(severity, summary, detail) {
-  app.extensionManager.toast.add({ severity, summary, detail, life: 5000 });
+export function toast(severity, summary, detail, life = 5000) {
+  app.extensionManager.toast.add({ severity, summary, detail, life });
 }

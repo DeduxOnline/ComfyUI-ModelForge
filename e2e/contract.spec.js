@@ -32,6 +32,8 @@ test.describe("ComfyUI as ModelForge uses it", () => {
     await openComfy(page, { vue: false });
     expect(await page.evaluate(() => window.app.extensionManager.setting.get("ModelForge.BlurNSFW")),
       changed("the settings of extensions (registerExtension({ settings }))", "media.js")).toBe(true);
+    expect(await page.evaluate(() => window.app.extensionManager.setting.get("ModelForge.CheckUpdates")),
+      changed("the settings of extensions (registerExtension({ settings }))", "updates.js")).toBe(true);
   });
 });
 
