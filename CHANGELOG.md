@@ -8,6 +8,8 @@ nodes and features, a patch for fixes. Each version is a [release on GitHub](htt
 ## [Unreleased]
 
 ### Added
+- Model browsers: two versions of one Civitai model are shown like duplicates (⧉ on the cards, side by side with **⧉ Duplicates**), and 🆕 is only
+  on models whose newer version you don't have yet.
 - Newer versions of your models are looked for when you open ComfyUI (at most every 12 hours): the models already looked up are asked for on Civitai
   again, many in one request, 🆕 is current in the model browsers and Model info, and a message names the models that got one. A setting
   (*ModelForge → Browsers*) turns it off.

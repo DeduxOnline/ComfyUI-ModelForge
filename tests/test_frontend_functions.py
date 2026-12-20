@@ -84,6 +84,16 @@ def test_the_message_about_newer_versions_names_the_first_ones():
 
 
 @needs_node
+def test_a_card_says_which_version_of_its_model_it_is():
+    version = lambda name, published="": {"file": f"{name}.safetensors", "published": published}
+    v1, v2, v3 = version("v1", "2026-01-01"), version("v2", "2026-02-01"), version("v3", "2026-03-01")
+    cases = [[v1, [v2, v3]], [v2, [v1, v3]], [v3, [v1, v2]], [version("x"), [version("y")]]]
+    assert run(js_source("model_browser.js", "versionNote"), "versionNote", cases) == [
+        "⧉ An older version of v2.safetensors, v3.safetensors", "⧉ An older version of v3.safetensors",
+        "⧉ A newer version of v1.safetensors, v2.safetensors", "⧉ Another version of y.safetensors"]
+
+
+@needs_node
 def test_the_question_before_a_delete_promises_undo_only_where_there_is_one():
     kept, lost = {"undoable": True}, {"undoable": False}
     notes = run(js_source("model_browser.js", "deleteNote"), "deleteNote", [[[kept]], [[kept, kept]], [[lost]], [[kept, lost]]])

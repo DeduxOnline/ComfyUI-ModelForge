@@ -71,6 +71,7 @@ const CIVITAI_VERSIONS = {
   199: civitaiVersion(199, "v3", "ink_v3.safetensors", DOWNLOADS[199], "Illustrious", { name: "Ink", type: "LORA" }), // Ink's newer version (its page names it).
 };
 const ink = Object.entries(CIVITAI).find(([, version]) => version.model.name === "Ink");
+CIVITAI_VERSIONS[199].modelId = ink[1].modelId; // Of the same model as the test file.
 const CIVITAI_MODELS = [
   { id: 50, name: "Neon", type: "LORA", nsfw: false, creator: { username: "e2e" }, tags: ["style", "neon"], stats: { downloadCount: 1234, thumbsUpCount: 56 }, modelVersions: [CIVITAI_VERSIONS[501], CIVITAI_VERSIONS[502]] },
   { id: ink[1].modelId, name: "Ink", type: "LORA", nsfw: false, creator: { username: "e2e" }, stats: { downloadCount: 7, thumbsUpCount: 1 },

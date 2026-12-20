@@ -105,6 +105,15 @@ function deleteNote(entries) {
   return `This is permanent, without ↶ Undo${which}: the model folder is on another drive or read-only.`;
 }
 
+// What a card says of the other versions of its model that are here: that it is an older one, when a newer is, else the newer (or, without their
+// dates, just another).
+function versionNote(entry, others) {
+  const names = (list) => list.map((other) => other.file).join(", ");
+  const newer = others.filter((other) => other.published > entry.published), older = others.filter((other) => other.published < entry.published);
+  if (newer.length) return `⧉ An older version of ${names(newer)}`;
+  return older.length ? `⧉ A newer version of ${names(older)}` : `⧉ Another version of ${names(others)}`;
+}
+
 async function fetchList(kind) {
   const response = await api.fetchApi(`/modelforge/model-browser?kind=${kind}`);
   if (!response.ok) throw new Error(await response.text());
@@ -354,7 +363,7 @@ async function openBrowser(node, spec, target = targetOf(node, spec)) {
   // From the model's Civitai page: its counts, a newer version than yours, who made it and when it was updated, its tags (a click filters by one).
   function civitaiFacts(entry) {
     const facts = [];
-    const newer = entry.newer ? [element("a", { class: "newer", href: entry.newer.url, target: "_blank", rel: "noopener", title: `A newer version is on Civitai: ${entry.newer.name}` },
+    const newer = hasUpdate(entry) ? [element("a", { class: "newer", href: entry.newer.url, target: "_blank", rel: "noopener", title: `A newer version is on Civitai: ${entry.newer.name}` },
       `🆕 ${entry.newer.name}`)] : [];
     if (entry.stats || newer.length) facts.push(element("div", { class: "stats" }, ...statsChips(entry.stats), ...newer));
     const byline = [entry.creator && `by ${entry.creator}`, entry.updated && `updated ${dateText(entry.updated)}`].filter(Boolean).join(" · ");
@@ -367,19 +376,27 @@ async function openBrowser(node, spec, target = targetOf(node, spec)) {
     }
     return facts;
   }
-  // ⧉ Duplicates: the same file (the same sha256, known once looked up) under other names; the toolbar button shows only them, side by side.
+  // ⧉ Duplicates: the same file (the same sha256, known once looked up) under other names, or other versions of one Civitai model for the same base
+  // model; the toolbar button shows only them, side by side.
   let onlyDupes = false;
+  const versionsOf = (entry) => (entry.model_id ? files.filter((other) => other.model_id === entry.model_id && other.base_model === entry.base_model && other.version_id !== entry.version_id) : []);
+  const hasTwin = (entry) => copiesOf(entry).length > 0 || versionsOf(entry).length > 0;
+  const twinGroup = (entry) => (versionsOf(entry).length ? `${entry.model_id} ${entry.base_model}` : entry.sha256);
+  // Copies and versions next to each other, the newest version first.
+  const byTwins = (order) => (a, b) => twinGroup(a).localeCompare(twinGroup(b)) || (b.published || "").localeCompare(a.published || "") || order(a, b);
   const copiesOf = (entry) => (entry.sha256 ? files.filter((other) => other !== entry && other.sha256 === entry.sha256) : []);
-  const dupesButton = element("button", { class: "only-dupes", title: `Show only the ${spec.plural} that are the same file as another (by its hash: Look up all hashes them all)`, onclick: () => {
+  const dupesButton = element("button", { class: "only-dupes", title: `Show only the ${spec.plural} that are the same file as another, or an older or newer version of one (known once looked up: Look up all)`, onclick: () => {
     onlyDupes = !onlyDupes;
     draw();
     if (onlyDupes) {
-      const unknown = files.filter((entry) => !entry.sha256).length;
-      say(`${files.filter((entry) => copiesOf(entry).length).length} ${spec.plural} are the same file as another.${unknown ? ` ${unknown} not looked up yet: Look up all hashes them.` : ""}`);
+      const unknown = files.filter((entry) => !entry.sha256).length, rest = unknown ? ` ${unknown} not looked up yet: Look up all hashes them.` : "";
+      say(`${files.filter(hasTwin).length} ${spec.plural} are the same file as another, or another version of one.${rest}`);
     }
   } }, "⧉ Duplicates");
-  // 🆕 Updates: only the ones with a newer version on Civitai (known once looked up); ⬇ in a card's menu downloads it next to the old one.
+  // 🆕 Updates: only the ones with a newer version on Civitai (known once looked up) that isn't here yet (then it is ⧉); ⬇ in a card's menu downloads
+  // it next to the old one.
   let onlyUpdates = false;
+  const hasUpdate = (entry) => !!entry.newer && !files.some((other) => other.version_id === entry.newer.id);
   const updatesButton = element("button", { class: "only-updates", title: `Show only the ${spec.plural} with a newer version on Civitai (known once looked up)`, onclick: () => {
     onlyUpdates = !onlyUpdates;
     draw();
@@ -435,8 +452,9 @@ async function openBrowser(node, spec, target = targetOf(node, spec)) {
       ["📋 Copy the file name", () => { background(navigator.clipboard?.writeText(entry.file)); say(`Copied ${entry.file}.`); }],
       [picked.has(entry.file) ? "☑ Let go of it" : "☐ Pick it", () => togglePick(entry.file)],
       ...(other ? [[`⇆ Compare with ${shortName(other.file)}`, () => compare(other, entry)]] : []),
-      ...(entry.newer && spec.manage && spec.civitai !== false ? [[`⬇ Download ${entry.newer.name} next to it`, () => downloadNewer(entry), "The newer version from Civitai, into the same folder; then the old one can go"]] : []),
+      ...(hasUpdate(entry) && spec.manage && spec.civitai !== false ? [[`⬇ Download ${entry.newer.name} next to it`, () => downloadNewer(entry), "The newer version from Civitai, into the same folder; then the old one can go"]] : []),
       ...(copiesOf(entry).length ? [[`⧉ Compare with its copy ${shortName(copiesOf(entry)[0].file)}`, () => compare(entry, copiesOf(entry)[0])]] : []),
+      ...versionsOf(entry).map((other) => [`⧉ Compare with the version ${shortName(other.file)}`, () => compare(entry, other)]),
       ...(spec.manage ? ["-", ["✎ Rename…", () => renameFile(entry)], ["⇄ Move…", () => moveFile(entry)], ["🗑 Delete", () => deleteFile(entry)]] : []),
     ];
   }
@@ -478,6 +496,7 @@ async function openBrowser(node, spec, target = targetOf(node, spec)) {
         element("div", { class: "title" }, entry.name || shortName(entry.file)),
         element("div", { class: "muted" }, entry.file, ` · ${(entry.size / 1024 ** 2).toFixed(0)} MB`, note ? ` · ${note}` : ""),
         ...(copiesOf(entry).length ? [element("div", { class: "dupe", title: "The same file (the same hash): one of them can go" }, `⧉ The same file as ${copiesOf(entry).map((other) => other.file).join(", ")}`)] : []),
+        ...(versionsOf(entry).length ? [element("div", { class: "dupe", title: "Versions of one model on Civitai. They can be for different uses (another size, a turbo): compare them before one goes" }, versionNote(entry, versionsOf(entry)))] : []),
         ...civitaiFacts(entry),
         words,
         ...(entry.settings ? [element("div", { class: "muted", title: "Your recommended settings, from Model info" }, `⚙ ${entry.settings}`)] : []),
@@ -546,8 +565,8 @@ async function openBrowser(node, spec, target = targetOf(node, spec)) {
     const inFolder = folder === FAVORITES ? entry.favorite : !folder || folderOf(entry.file) === folder || folderOf(entry.file).startsWith(folder + "/");
     const baseOk = !base.value || (entry.base_model === base.value);
     const tagOk = !tagFilter.value || (entry.tags ?? []).includes(tagFilter.value);
-    const dupeOk = !onlyDupes || copiesOf(entry).length > 0;
-    const updateOk = !onlyUpdates || !!entry.newer;
+    const dupeOk = !onlyDupes || hasTwin(entry);
+    const updateOk = !onlyUpdates || hasUpdate(entry);
     return inFolder && baseOk && tagOk && dupeOk && updateOk && (!query || query.split(/\s+/).every((word) => text.includes(word)));
   }
   // Folders open in the tree, kept per kind between openings (and reloads) in this browser. Subfolders start closed; ▸ opens one, and the folder
@@ -623,15 +642,15 @@ async function openBrowser(node, spec, target = targetOf(node, spec)) {
       new: (a, b) => b.mtime - a.mtime,
       base: (a, b) => (a.base_model || "~").localeCompare(b.base_model || "~") || shortName(a.file).localeCompare(shortName(b.file)),
     }[sort.value];
-    const dupes = files.filter((entry) => copiesOf(entry).length).length;
+    const dupes = files.filter(hasTwin).length;
     dupesButton.textContent = dupes ? `⧉ Duplicates (${dupes})` : "⧉ Duplicates";
     dupesButton.classList.toggle("on", onlyDupes);
-    const updates = files.filter((entry) => entry.newer).length;
+    const updates = files.filter(hasUpdate).length;
     if (!updates) onlyUpdates = false;
     updatesButton.hidden = !updates;
     updatesButton.textContent = `🆕 Updates (${updates})`;
     updatesButton.classList.toggle("on", onlyUpdates);
-    const shown = files.filter(matches).sort(onlyDupes ? (a, b) => a.sha256.localeCompare(b.sha256) || order(a, b) : order); // Copies next to each other.
+    const shown = files.filter(matches).sort(onlyDupes ? byTwins(order) : order);
     cardsByFile = new Map();
     grid.replaceChildren(...(shown.length ? shown.map(card) : [element("div", { class: "muted" }, files.length ? `No ${what} matches.` : `No ${what} files: put them in ComfyUI/models/${kind}.`)]));
     const missing = files.filter((entry) => !entry.checked).length;

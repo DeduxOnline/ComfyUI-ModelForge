@@ -341,7 +341,13 @@ for (const vue of [true, false]) {
         await expect(status).toContainText("Downloaded style/ink_v3.safetensors next to style/ink.safetensors.");
         await expect(status.locator("button.more-action")).toHaveText("🗑 Delete the old ink"); // Offered, not done.
         expect(fs.readFileSync(loras("style", "ink_v3.safetensors"), "utf8")).toBe("ink lora v3");
-        await browser.locator("button.only-updates").click();
+        // Both versions here: no 🆕 any more, they are shown like duplicates, the newer one first.
+        await expect(browser.locator("button.only-updates")).toBeHidden();
+        await expect(browser.locator(".card", { hasText: "Ink - v2" }).locator(".dupe")).toHaveText(/^⧉ An older version of style[\\/]ink_v3\.safetensors$/);
+        await expect(browser.locator(".card", { hasText: "Ink - v2" }).locator(".stats a.newer")).toHaveCount(0);
+        await browser.locator("button.only-dupes").click();
+        expect(await cardTitles(page)).toEqual(["Ink - v3 [Illustrious]", "Ink - v2 [Illustrious]"]);
+        await browser.locator("button.only-dupes").click();
         // Largest first, and how much each folder takes.
         await browser.locator(".top input").first().fill(top);
         await browser.locator(".top select").last().selectOption("size");

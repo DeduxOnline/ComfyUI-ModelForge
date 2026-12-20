@@ -356,7 +356,7 @@ async def search(kind, query="", base="", sort="", nsfw=False, cursor=""):
 # The Civitai pages of the models already looked up, asked again when ComfyUI's page opens (web/updates.js), so a newer version shows (🆕) before
 # anyone asks for it. Many pages in one request, and nothing is hashed: a file never looked up is left out.
 def pages_to_ask():
-    pages = {} # Model id -> the files of that model.
+    pages, here = {}, set() # Model id -> the files of that model; the versions that are here.
     for kind in MANAGED_KINDS:
         for name in folder_paths.get_filename_list(kind):
             try:
@@ -364,12 +364,14 @@ def pages_to_ask():
             except (OSError, web.HTTPException): # Gone since it was listed.
                 continue
             model_id, checked = civitai.get("model_id"), civitai.get("details_checked")
+            if civitai.get("found"):
+                here.add(civitai.get("version_id"))
             current = isinstance(checked, (int, float)) and time.time() - checked < UPDATES_EVERY
             if civitai.get("found") and isinstance(model_id, int) and not current:
                 pages.setdefault(model_id, []).append((kind, name))
-    return pages
-# What a page says now into the info of its file. Returns the newer version it names, or None when there is none or it was known before.
-def keep_page(kind, name, model_id, details):
+    return pages, here
+# What a page says now into the info of its file. Returns the newer version it names, or None when there is none, or it was known before or is here.
+def keep_page(kind, name, model_id, details, here):
     news = []
     def change(info):
         civitai = info.get("civitai") or {}
@@ -377,20 +379,21 @@ def keep_page(kind, name, model_id, details):
             return
         info["civitai"] = {**civitai, **details}
         before, now = newer_version(civitai), newer_version(info["civitai"])
-        if now and now["id"] != (before or {}).get("id"):
+        if now and now["id"] != (before or {}).get("id") and now["id"] not in here:
             news.append({"kind": kind, "file": name, "version": now["name"]})
     try:
         update_info(kind, name, change)
     except web.HTTPNotFound: # Renamed or deleted meanwhile.
         pass
     return news[0] if news else None
-def keep_pages(asked, answers):
+def keep_pages(asked, answers, here):
     checked = time.time() # Also for a page that is gone: what was known of it stays.
-    found = [keep_page(kind, name, model_id, {**answers.get(model_id, {}), "details_checked": checked}) for model_id, files in asked.items() for kind, name in files]
+    found = [keep_page(kind, name, model_id, {**answers.get(model_id, {}), "details_checked": checked}, here)
+             for model_id, files in asked.items() for kind, name in files]
     return [item for item in found if item]
 async def check_updates():
     async with UPDATES:
-        pages = await in_thread(pages_to_ask)
+        pages, here = await in_thread(pages_to_ask)
         ids, checked, newer, failed = list(pages), 0, [], 0
         for start in range(0, len(ids), UPDATES_AT_ONCE):
             asked = {model_id: pages[model_id] for model_id in ids[start:start + UPDATES_AT_ONCE]}
@@ -403,7 +406,7 @@ async def check_updates():
                     break
                 continue
             answers = {item["id"]: civitai_details(item) for item in data.get("items") or [] if isinstance(item, dict) and isinstance(item.get("id"), int)}
-            newer += await in_thread(keep_pages, asked, answers)
+            newer += await in_thread(keep_pages, asked, answers, here)
             checked += len(asked)
     return {"checked": checked, "newer": newer}
 

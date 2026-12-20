@@ -188,6 +188,7 @@ def test_browser_cards_carry_the_civitai_page(api, models, civitai, monkeypatch)
     entry = next(item for item in api("GET", "/modelforge/model-browser?kind=loras")[1]["files"] if item["file"] == "ink.safetensors")
     assert entry["tags"][:2] == ["anime", "ink"] and entry["stats"]["likes"] == 2770 and entry["creator"] == "inkmaker"
     assert entry["newer"]["name"] == "v3"
+    assert (entry["model_id"], entry["version_id"], entry["published"]) == (11, 22, "2026-04-20T22:36:19.392Z") # What shows two versions side by side.
     assert entry["sha256"] == hashlib.sha256(b"ink").hexdigest() # Looked up: the browsers find duplicates by it.
     models("loras", "copy of ink.safetensors", b"ink")
     copy = next(item for item in api("GET", "/modelforge/model-browser?kind=loras")[1]["files"] if item["file"] == "copy of ink.safetensors")

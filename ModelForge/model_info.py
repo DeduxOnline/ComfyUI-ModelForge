@@ -256,6 +256,9 @@ def civitai_found(civitai, user):
     found = bool(civitai.get("found"))
     return {
         "found": found,
+        "model_id": civitai.get("model_id") if found else None, # With these the browser knows the versions of one model next to each other.
+        "version_id": civitai.get("version_id") if found else None,
+        "published": (own_version(civitai) or {}).get("published") or "" if found else "",
         "name": user.get("name") or (" - ".join(part for part in (civitai.get("model_name"), civitai.get("version_name")) if part) if found else ""),
         "url": civitai.get("url") if found else None,
         "tags": civitai.get("tags") or [] if found else [],
@@ -264,11 +267,13 @@ def civitai_found(civitai, user):
         "updated": civitai.get("updated") or "" if found else "",
         "newer": newer_version(civitai) if found else None,
     }
+# Your file's version among the versions of its model's page, or None.
+def own_version(civitai):
+    return next((version for version in civitai.get("versions") or [] if version.get("id") == civitai.get("version_id")), None)
 # The newest version on Civitai for your version's base model when it isn't yours (and came out after yours): "an update is out". A model page often
 # has versions for other base models too (an SDXL LoRA's page gets an Anima one), which are not updates of your file.
 def newer_version(civitai):
-    versions = civitai.get("versions") or []
-    mine = next((version for version in versions if version.get("id") == civitai.get("version_id")), None)
+    versions, mine = civitai.get("versions") or [], own_version(civitai)
     if not mine:
         return None
     newest = max((version for version in versions if version.get("base_model") == mine.get("base_model")), key=lambda version: version.get("published", "")) # By date: a page can list them in another order.

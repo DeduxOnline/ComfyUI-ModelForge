@@ -446,9 +446,9 @@ def test_files_another_model_of_the_name_uses_stay(api, models):
     assert sorted(os.listdir(models.root / "loras")) == ["x.gguf", "x.preview.png"]
 
 
-def looked_up(models, name, model_id, checked):
+def looked_up(models, name, model_id, checked, version_id=301):
     stat = os.stat(models("loras", name))
-    civitai = {"found": True, "model_id": model_id, "version_id": 301, "model_name": "Neon", "details_checked": checked,
+    civitai = {"found": True, "model_id": model_id, "version_id": version_id, "model_name": "Neon", "details_checked": checked,
                "versions": [{"id": 301, "name": "v1", "base_model": "Illustrious", "published": "2026-02-01T00:00:00Z"}]}
     write_info("loras", name, {"user": {"notes": "mine"}, "size": stat.st_size, "mtime": stat.st_mtime, "civitai": civitai})
 
@@ -468,6 +468,14 @@ def test_the_start_asks_civitai_for_newer_versions_of_known_models(api, models, 
     assert entries["a.safetensors"]["newer"]["name"] == "v2" and entries["gone.safetensors"]["newer"] is None and entries["gone.safetensors"]["found"]
     assert read_info("loras", "a.safetensors")["user"] == {"notes": "mine"} and read_info("loras", "never.safetensors") == {}
     assert api("POST", "/modelforge/civitai/updates", {})[1] == {"checked": 0, "newer": []} and len(civitai.requests) == 1 # A restart asks nothing.
+
+
+def test_a_newer_version_that_is_here_is_no_news(api, models, civitai):
+    looked_up(models, "a.safetensors", 30, 1)
+    looked_up(models, "a v2.safetensors", 30, time.time(), version_id=311)
+    assert api("POST", "/modelforge/civitai/updates", {})[1] == {"checked": 1, "newer": []}
+    entry = next(entry for entry in api("GET", "/modelforge/model-browser?kind=loras")[1]["files"] if entry["file"] == "a.safetensors")
+    assert entry["newer"]["id"] == 311 # The browser shows the two as versions of one model.
 
 
 def test_a_start_without_civitai_keeps_what_was_known(api, models):
