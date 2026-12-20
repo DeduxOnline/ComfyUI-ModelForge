@@ -37,7 +37,7 @@ test.describe("@api routes", () => {
     expect(JSON.stringify(loraNode.LoraLoader.input)).toContain("e2e_civitai");
     expect((await request.post("/modelforge/civitai/download", { data: { version_id: 502, folder: "e2e_civitai" } })).status()).toBe(409);
     const renamed = await (await request.post("/modelforge/models/rename", { data: { kind: "loras", file: "e2e_civitai/neon_glow_v1.safetensors", to: "e2e_civitai_moved/neon" } })).json();
-    expect(renamed).toEqual({ renamed: "e2e_civitai/neon_glow_v1.safetensors", to: "e2e_civitai_moved/neon.safetensors" });
+    expect(renamed).toEqual({ renamed: "e2e_civitai/neon_glow_v1.safetensors", to: "e2e_civitai_moved/neon.safetensors", companions: [".preview.png"] });
     expect(fs.existsSync(loras("e2e_civitai"))).toBe(false);
     expect(fs.readdirSync(loras("e2e_civitai_moved")).sort()).toEqual(["neon.preview.png", "neon.safetensors"]);
     const info = await (await request.get("/modelforge/model-info?kind=loras&file=e2e_civitai_moved/neon.safetensors")).json();

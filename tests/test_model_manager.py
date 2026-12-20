@@ -1,9 +1,11 @@
 # Managing LoRA files (ModelForge/model_manager.py): Create (Civitai search and download), Update (rename and move) and Delete, through the server
 # routes. Civitai is a small stand-in on the local machine that answers like its API, so nothing goes online.
 import asyncio
+import errno
 import hashlib
 import json
 import os
+import shutil
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -136,9 +138,20 @@ def test_download_saves_the_file_its_civitai_data_and_a_preview(api, models, civ
     assert entry["found"] and entry["checked"] and entry["preview"] and entry["name"] == "Neon - v1" and entry["trigger_words"] == ["neon glow"]
     assert entry["tags"] == ["neon", "style"] and entry["stats"] == {"likes": 2, "downloads": 5, "tips": 1, "comments": 0} and entry["creator"] == "maker"
     assert entry["updated"] == "2026-02-01T00:00:00Z" and entry["newer"] is None # Its page, asked once with the download.
+    assert entry["preview_level"] == 1 and entry["undoable"] is True # Civitai's rating of the preview it saved, for Blur NSFW.
+    (folder / "neon_style.preview.png").write_bytes(b"my own picture")
+    entry = next(entry for entry in api("GET", "/modelforge/model-browser?kind=loras")[1]["files"] if entry["file"] == "styles/neon/neon_style.safetensors")
+    assert entry["preview"] and entry["preview_level"] is None # Yours now: never blurred.
     status, body = api("GET", "/modelforge/civitai/downloads")
     assert status == 200 and body["jobs"][0]["status"] == "done" and "path" not in body["jobs"][0]
     assert api("POST", "/modelforge/civitai/download", {"version_id": 301, "folder": "styles/neon"})[0] == 409 # Already there.
+
+
+def test_downloading_a_model_again_keeps_your_notes_and_star(api, models, civitai):
+    write_info("loras", "neon_style.safetensors", {"user": {"notes": "mine"}, "favorite": True, "size": 1}) # Its file was removed outside ModelForge.
+    assert download(api, 301)["status"] == "done"
+    info = read_info("loras", "neon_style.safetensors")
+    assert info["user"] == {"notes": "mine"} and info["favorite"] is True and info["civitai"]["model_name"] == "Neon"
 
 
 @pytest.mark.parametrize("body, status", [
@@ -217,7 +230,7 @@ def test_rename_moves_the_file_with_its_preview_and_info(api, models):
     stat = os.stat(path)
     write_info("loras", "style/ink.safetensors", {"user": {"notes": "mine"}, "size": stat.st_size, "mtime": stat.st_mtime, "sha256": "abc"})
     status, body = api("POST", "/modelforge/models/rename", {"kind": "loras", "file": "style/ink.safetensors", "to": "ink/ink v2"})
-    assert status == 200 and body == {"renamed": "style/ink.safetensors", "to": os.path.normpath("ink/ink v2.safetensors")}
+    assert status == 200 and body == {"renamed": "style/ink.safetensors", "to": os.path.normpath("ink/ink v2.safetensors"), "companions": [".preview.png", ".civitai.info"]}
     loras = models.root / "loras"
     assert sorted(os.listdir(loras / "ink")) == ["ink v2.civitai.info", "ink v2.preview.png", "ink v2.safetensors"]
     assert os.listdir(loras / "style") == ["keep.safetensors"]
@@ -244,7 +257,7 @@ def test_rename_refusals(body, status, api, models):
 
 def test_rename_to_its_own_name_changes_nothing(api, models):
     models("loras", "a.safetensors", b"a")
-    assert api("POST", "/modelforge/models/rename", {"kind": "loras", "file": "a.safetensors", "to": "a"})[1] == {"renamed": "a.safetensors", "to": "a.safetensors"}
+    assert api("POST", "/modelforge/models/rename", {"kind": "loras", "file": "a.safetensors", "to": "a"})[1] == {"renamed": "a.safetensors", "to": "a.safetensors", "companions": []}
     assert os.listdir(models.root / "loras") == ["a.safetensors"]
 
 
@@ -427,6 +440,63 @@ def test_files_another_model_of_the_name_uses_stay(api, models):
     models("loras", "x.preview.png", b"p")
     assert api("DELETE", "/modelforge/models/file?kind=loras&file=x.safetensors")[0] == 200
     assert sorted(os.listdir(models.root / "loras")) == ["x.gguf", "x.preview.png"]
+
+
+def test_undoing_a_move_next_to_another_model_of_the_name_takes_the_files_back(api, models):
+    models("loras", "a/x.safetensors", b"x")
+    models("loras", "a/x.preview.png", b"p")
+    models("loras", "b/x.gguf", b"g")
+    rename = lambda **body: api("POST", "/modelforge/models/rename", {"kind": "loras", **body})[1]
+    moved = rename(file="a/x.safetensors", to="b/x.safetensors")
+    assert moved["companions"] == [".preview.png"]
+    rename(file=moved["to"], to="a/x.safetensors", companions=moved["companions"])
+    assert sorted(os.listdir(models.root / "loras" / "a")) == ["x.preview.png", "x.safetensors"] and os.listdir(models.root / "loras" / "b") == ["x.gguf"]
+
+
+def test_lists_of_other_packs_over_the_same_folder_still_work_after_a_delete(api, models, monkeypatch):
+    models("diffusion_models", "flux/last.safetensors")
+    models("diffusion_models", "x.gguf")
+    folders = model_manager.folder_paths
+    monkeypatch.setitem(folders.folder_names_and_paths, "unet_gguf", ([str(models.root / "diffusion_models")], {".gguf"})) # As ComfyUI-GGUF does.
+    assert folders.get_filename_list("unet_gguf") == ["x.gguf"]
+    assert api("DELETE", "/modelforge/models/file?kind=diffusion_models&file=flux/last.safetensors")[0] == 200
+    assert folders.get_filename_list("unet_gguf") == ["x.gguf"] # Its list remembered the folder flux, which went.
+
+
+def test_without_a_trash_a_model_in_use_keeps_its_files(api, models, monkeypatch):
+    models("loras", "x.safetensors", b"x")
+    models("loras", "x.preview.png", b"p")
+    monkeypatch.setattr(model_manager, "new_trash", lambda root, source: None)
+    real, used = os.remove, {"x.safetensors"}
+
+    def remove(path):
+        if os.path.basename(path) in used:
+            raise PermissionError(13, "in use")
+        real(path)
+
+    monkeypatch.setattr(os, "remove", remove)
+    assert api("DELETE", "/modelforge/models/file?kind=loras&file=x.safetensors")[0] == 400
+    assert sorted(os.listdir(models.root / "loras")) == ["x.preview.png", "x.safetensors"]
+    used.clear()
+    status, body = api("DELETE", "/modelforge/models/file?kind=loras&file=x.safetensors")
+    assert status == 200 and "undo" not in body and os.listdir(models.root / "loras") == []
+
+
+def test_a_copy_to_another_drive_goes_when_the_original_cant(models, tmp_path, monkeypatch):
+    source, target = models("loras", "x.safetensors", b"x"), str(tmp_path / "target.safetensors")
+
+    def replace(_source, _destination):
+        raise OSError(errno.EXDEV, "another drive")
+
+    def copy_only(source, destination):
+        shutil.copyfile(source, destination)
+        raise PermissionError(13, "in use")
+
+    monkeypatch.setattr(os, "replace", replace)
+    monkeypatch.setattr(shutil, "move", copy_only)
+    with pytest.raises(PermissionError):
+        model_manager.move(source, target)
+    assert os.path.isfile(source) and not os.path.exists(target)
 
 
 def test_a_download_being_saved_is_not_stopped(monkeypatch):

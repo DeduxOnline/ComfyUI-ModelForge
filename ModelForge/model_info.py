@@ -8,6 +8,7 @@ import time
 import aiohttp
 import folder_paths
 from aiohttp import web
+from .files import trash_possible
 from .http_read import read_text
 from .routes import get_routes, in_thread, json_body
 # Model info for the "Model info" dialog of the frontend (web/model_info.js), like rgthree's LoRA info but for every model kind: the file's sha256,
@@ -140,8 +141,9 @@ async def civitai_lookup(sha256):
                 summary = civitai_summary(json.loads(await read_text(response)))
             return {**summary, **await civitai_model_details(session, summary["model_id"]), "checked": time.time()}
     except Exception as error: # Offline, a timeout, or Civitai answering something else than JSON: logged, and kept as the answer.
-        logging.warning(f"[ModelForge] Model info: Civitai lookup failed: {error}")
-        return {"found": False, "error": str(error), "checked": time.time()}
+        reason = str(error) or type(error).__name__ # A timeout has no text, and an empty error would read as "not on Civitai".
+        logging.warning(f"[ModelForge] Model info: Civitai lookup failed: {reason}")
+        return {"found": False, "error": reason, "checked": time.time()}
 # The model file and what is known about it; a new or changed file starts over (its hash and Civitai data), yours stays.
 # A model file by a name from a request. ComfyUI's lookup raises on a name it can't join to a folder (an absolute path on another drive, a UNC
 # path, a Windows device name like con): such a name is no model file.
@@ -215,19 +217,28 @@ PREVIEW_ENDINGS = (".preview.png", ".preview.jpg", ".preview.jpeg", ".preview.we
 def local_preview(path, folder_files):
     base = os.path.splitext(path)[0]
     return next((base + ending for ending in PREVIEW_ENDINGS if os.path.basename(base + ending) in folder_files), None)
+# The NSFW level of a preview a download saved (model_manager.keep_preview), which is blurred like Civitai's; None for one of yours, also when it
+# took the place of the saved one.
+def preview_level(info, preview):
+    saved = info.get("preview")
+    if not preview or not isinstance(saved, dict) or os.path.getsize(preview) != saved.get("size"):
+        return None
+    return saved.get("nsfwLevel")
 def browser_entry(kind, name, path, folder_files):
     stat = os.stat(path)
     info = read_info(kind, name)
     fresh = info.get("size") == stat.st_size and info.get("mtime") == stat.st_mtime
     civitai = (info.get("civitai") or {}) if fresh else {}
     user = info.get("user") or {}
+    preview = local_preview(path, folder_files)
     return {
         "file": name,
         "sha256": (info.get("sha256") or "") if fresh else "", # Known once looked up: the browsers find duplicates by it.
         "favorite": info.get("favorite") is True, # ★ in the browsers: kept whatever the file's state, like your notes.
         "size": stat.st_size,
         "mtime": stat.st_mtime,
-        "preview": local_preview(path, folder_files) is not None,
+        "preview": preview is not None,
+        "preview_level": preview_level(info, preview),
         "checked": bool(civitai.get("checked")) and not civitai.get("error"),
         "base_model": civitai.get("base_model") or "",
         "trigger_words": [word.strip() for word in (user.get("trigger_words") or "").split(",") if word.strip()] or civitai.get("trigger_words") or [],
@@ -260,14 +271,15 @@ def newer_version(civitai):
     mine = next((version for version in versions if version.get("id") == civitai.get("version_id")), None)
     if not mine:
         return None
-    newest = next(version for version in versions if version.get("base_model") == mine.get("base_model"))
+    newest = max((version for version in versions if version.get("base_model") == mine.get("base_model")), key=lambda version: version.get("published", "")) # By date: a page can list them in another order.
     if newest is mine or newest.get("published", "") <= mine.get("published", ""):
         return None
     return {"id": newest["id"], "name": newest.get("name", ""), "url": f"https://civitai.com/models/{civitai.get('model_id')}?modelVersionId={newest['id']}"}
 def model_list(kind):
     if kind not in KINDS:
         raise web.HTTPBadRequest(text=f"Model browser: unknown kind {kind}.")
-    entries, listings = [], {}
+    entries, listings, undoable = [], {}, {}
+    roots = [os.path.abspath(root) for root in folder_paths.get_folder_paths(kind)]
     for name in folder_paths.get_filename_list(kind):
         path = folder_paths.get_full_path(kind, name)
         if not path or not os.path.isfile(path):
@@ -275,7 +287,9 @@ def model_list(kind):
         folder = os.path.dirname(path)
         if folder not in listings: # One directory listing per folder instead of a check per preview name.
             listings[folder] = set(os.listdir(folder))
-        entries.append(browser_entry(kind, name, path, listings[folder]))
+            root = next((root for root in roots if os.path.abspath(path).startswith(root + os.sep)), None)
+            undoable[folder] = root is not None and trash_possible(os.path.dirname(root), folder) # What the question before a delete promises.
+        entries.append({**browser_entry(kind, name, path, listings[folder]), "undoable": undoable[folder]})
     return {"kind": kind, "files": entries}
 # The base model for KSampler's Auto preset: what Model info already knows about each file (nothing is hashed or asked here).
 def cached_base(kind, name):

@@ -119,6 +119,21 @@ nodes and features, a patch for fixes. Each version is a [release on GitHub](htt
 - Ctrl+A didn't pick the cards in a keyboard layout without Latin letters.
 - A download stopped while its file was being saved showed as stopped although the model was there.
 - Model info said nothing when your notes couldn't be saved.
+- On Windows, deleting, moving or renaming a model in a linked folder (a junction) removed the link, and every other model in it with it.
+- Deleting or moving the last model of a subfolder broke the lists of other packs over the same folder (GGUF loaders) until ComfyUI restarted.
+- A delete without a trash (a model folder on another drive) that failed because the model was in use still deleted its previews and info files.
+- A failed delete or move of a model in a subfolder linked to another drive left a full copy of it behind.
+- The question before a delete promised ↶ Undo also where a delete is permanent.
+- ↶ Undo disappeared with the next message, within a second while a lookup or a download ran. It stays now, and moving several models has it too.
+- ↶ Undo of a move next to another model of the same name left the previews and info files there.
+- Enter on **🔑 API key** removed the saved key, and Enter on **✎ Rename…** did nothing: the key press also answered the question it opened. Removing
+  the key asks first.
+- A card dragged by its picture and dropped outside a folder added a Load Image node to the workflow, or opened the workflow in the picture.
+- A model was marked *Not on Civitai* for good when Civitai took more than 30 seconds to answer.
+- Blur NSFW didn't blur the picture a download saves as the model's preview (models downloaded from now on).
+- Downloading a model again removed your notes and star of it.
+- A download that finished with **Find on Civitai** closed didn't show in the browser or in the nodes' lists.
+- 🆕 missed a newer version when the model's page doesn't list its versions by date.
 
 ### Removed
 - DiceForge has no nodes any more. CLIP Dual Text Encode is gone. Wildcards to Text with the Wildcard Browser, autocomplete, highlighting,

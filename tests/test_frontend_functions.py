@@ -76,6 +76,14 @@ def test_a_model_gets_the_preset_of_its_family():
 
 
 @needs_node
+def test_the_question_before_a_delete_promises_undo_only_where_there_is_one():
+    kept, lost = {"undoable": True}, {"undoable": False}
+    notes = run(js_source("model_browser.js", "deleteNote"), "deleteNote", [[[kept]], [[kept, kept]], [[lost]], [[kept, lost]]])
+    assert "Undo brings it back" in notes[0] and "Undo brings them back" in notes[1]
+    assert notes[2].startswith("This is permanent, without ↶ Undo:") and notes[3].startswith("This is permanent, without ↶ Undo for 1 of them:")
+
+
+@needs_node
 def test_settings_from_a_picture_leave_linked_widgets_alone():
     source = js_source("apply_settings.js", "widgetOf", "linked", "setWidget", "isSampler", "inputNode", "notSet", "applySettings")
     script = source + """

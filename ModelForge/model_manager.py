@@ -12,10 +12,10 @@ from urllib.parse import urlsplit
 import aiohttp
 import folder_paths
 from aiohttp import web
-from .files import remove_empty_folders, root_in
+from .files import remove_empty_folders, root_in, trash_possible
 from .http_read import read_text, read_up_to
-from .model_info import (PREVIEW_ENDINGS, WINDOWS_DEVICE, civitai_details, civitai_summary, info_file, local_preview, model_path,
-                         read_info, thumbnail, write_info)
+from .model_info import (INFO_CHANGES, PREVIEW_ENDINGS, WINDOWS_DEVICE, civitai_details, civitai_summary, info_file, local_preview, model_path,
+                         read_info, thumbnail, update_info, write_info)
 from .routes import get_routes, in_thread, json_body
 # Managing the model files of the LoRA, Checkpoint and Diffusion Model Browsers (web/model_browser.js, web/civitai.js): Create is finding a model on
 # Civitai and downloading it (with its Civitai data and a preview, so the browser shows it at once), Read is the browser and Model info, Update is
@@ -59,8 +59,8 @@ def checked_relative(name, what="name"):
     return name
 def extensions():
     return {extension.lower() for extension in folder_paths.supported_pt_extensions}
-def drop_list_cache(kind):
-    folder_paths.filename_list_cache.pop(kind, None) # The loaders' lists and the browser see the change at once.
+def drop_list_cache():
+    folder_paths.filename_list_cache.clear() # The loaders' lists and the browser see the change at once. Every list: another pack's can hold the same folder, and ComfyUI's check of it fails on a folder that is gone.
 def root_of(kind, path):
     return root_in(folder_paths.get_folder_paths(kind), path)
 def inside(root, *parts):
@@ -79,21 +79,27 @@ def existing(kind, name):
     return path, root_of(kind, path)
 # The files that go with a model file: its previews and other managers' info files (name.preview.png, name.civitai.info...).
 # None when another model has the same name with another extension (x.safetensors and x.gguf): those files are its too, so they stay.
-def companions(path):
+# moved: the endings that went along with a rename, for its undo: those go back, whatever is next to them now.
+def companions(path, moved=None):
     base, folder = os.path.splitext(path)[0], os.path.dirname(path)
     present = set(os.listdir(folder))
     own, stem = os.path.basename(path), os.path.basename(base)
     models = extensions() | {".gguf"} # ComfyUI-GGUF's files, also when that pack doesn't add them to ComfyUI's list.
-    if any(name != own and os.path.splitext(name)[0] == stem and os.path.splitext(name)[1].lower() in models for name in present):
+    if moved is None and any(name != own and os.path.splitext(name)[0] == stem and os.path.splitext(name)[1].lower() in models for name in present):
         return []
-    return [(ending, base + ending) for ending in COMPANIONS if os.path.basename(base + ending) in present]
+    return [(ending, base + ending) for ending in COMPANIONS if os.path.basename(base + ending) in present and (moved is None or ending in moved)]
 def move(source, destination):
     try:
         os.replace(source, destination)
     except OSError as error:
         if error.errno != errno.EXDEV: # Only another drive is copied: a file in use would be left in both places.
             raise
-        shutil.move(source, destination)
+        try:
+            shutil.move(source, destination)
+        except OSError:
+            if os.path.isfile(source) and os.path.isfile(destination): # Copied, but the original can't go (in use): the copy goes instead.
+                os.remove(destination)
+            raise
 # All the files or none: when one can't be moved (open in another program), the ones already moved go back.
 def move_all(moves):
     done = []
@@ -113,8 +119,8 @@ def move_all(moves):
 def listed_name(name):
     return name.replace("/", os.sep)
 # Update: a new name (the extension stays; "a/b" moves it to the folder a), in the same model folder. The previews, the other info files and the
-# Model info entry (notes, Civitai data, hash) go with it.
-def rename_model(kind, name, to):
+# Model info entry (notes, Civitai data, hash) go with it; the answer names the files that did, and an undo sends that back (moved).
+def rename_model(kind, name, to, moved=None):
     path, root = existing(kind, name)
     to = checked_relative(to, "new name")
     extension = os.path.splitext(path)[1]
@@ -127,8 +133,9 @@ def rename_model(kind, name, to):
     new_name = relative_name(root, target)
     same = os.path.normcase(target) == os.path.normcase(path)
     if same and target == path:
-        return {"renamed": name, "to": listed_name(new_name)}
-    moves = [(path, target)] + [(companion, os.path.splitext(target)[0] + ending) for ending, companion in companions(path)]
+        return {"renamed": name, "to": listed_name(new_name), "companions": []}
+    along = companions(path, moved if isinstance(moved, list) else None)
+    moves = [(path, target)] + [(companion, os.path.splitext(target)[0] + ending) for ending, companion in along]
     for source, destination in moves:
         if os.path.exists(destination) and os.path.normcase(destination) != os.path.normcase(source):
             raise web.HTTPConflict(text=f"Models: {relative_name(root, destination)} already exists.")
@@ -140,11 +147,11 @@ def rename_model(kind, name, to):
         moves.append((old_info, new_info))
     move_all(moves)
     remove_empty_folders(os.path.dirname(path), root)
-    drop_list_cache(kind)
-    return {"renamed": name, "to": listed_name(new_name)}
+    drop_list_cache()
+    return {"renamed": name, "to": listed_name(new_name), "companions": [ending for ending, _companion in along]}
 # Deleted models wait in a trash folder next to their model folder (models/.modelforge_trash for models/loras: on the same drive, so moving a
 # model there takes no time and no space), so a delete can be undone. The last TRASH_KEPT deletes are kept (a batch of many models counts as
-# one), and none after ComfyUI restarts: a delete frees the space by then. A model folder whose parent can't take the trash (another drive, read-only) deletes at once, without undo.
+# one), and none after ComfyUI restarts: a delete frees the space by then. A model whose folder is on another drive than the trash, or whose trash can't be made, is deleted at once, without undo.
 TRASH_NAME = ".modelforge_trash"
 TRASH_KEPT = 10
 KEEP_MARK = "keep" # In a trash folder holding files a failed delete could not put back: it is never emptied.
@@ -152,12 +159,12 @@ TRASH_ID = re.compile(r"\d{19}-[0-9a-f]{8}")
 last_trashed = [0] # Ids in the order of the deletes, also two within a clock tick: the oldest go first.
 def trash_folder(root):
     return os.path.join(os.path.dirname(os.path.abspath(root)), TRASH_NAME)
-def new_trash(root):
+def new_trash(root, source):
     trash = trash_folder(root)
+    if not trash_possible(os.path.dirname(trash), source): # The model's own folder: a linked one can be on another drive than the root.
+        return None
     try:
         os.makedirs(trash, exist_ok=True)
-        if os.stat(trash).st_dev != os.stat(root).st_dev: # Another drive: moving a model there would copy gigabytes.
-            return None
         last_trashed[0] = max(time.time_ns(), last_trashed[0] + 1)
         folder = os.path.join(trash, f"{last_trashed[0]:019d}-{uuid.uuid4().hex[:8]}")
         os.makedirs(folder)
@@ -213,18 +220,18 @@ def delete_model(kind, name, batch=""):
     path, root = existing(kind, name)
     removed = [path] + [companion for _ending, companion in companions(path)]
     info = info_file(kind, name)
-    folder = new_trash(root)
+    folder = new_trash(root, os.path.dirname(path))
     if folder is None:
-        for file in removed[1:] + removed[:1]: # The model last: a file that can't go leaves it in place.
-            os.remove(file)
-        try:
-            os.remove(info)
-        except OSError:
-            pass
+        os.remove(path) # The model first: one that is in use stops here, with its files still next to it.
+        for file in [*removed[1:], info]:
+            try:
+                os.remove(file)
+            except OSError: # No Model info, or a preview open in another program: it stays.
+                pass
     else:
         into_trash(folder, {"kind": kind, "name": name, "root": os.path.abspath(root)}, removed, info, batch)
     remove_empty_folders(os.path.dirname(path), root)
-    drop_list_cache(kind)
+    drop_list_cache()
     return {"deleted": name, "files": [os.path.basename(file) for file in removed], **({"undo": os.path.basename(folder)} if folder else {})}
 # Undo a delete: the model and its files back where they were, from the trash of one of the kind's model folders.
 def restore_model(kind, trash_id):
@@ -247,7 +254,7 @@ def restore_model(kind, trash_id):
     move_all(moves)
     shutil.rmtree(folder, ignore_errors=True)
     kept_deletes.pop(trash_id, None)
-    drop_list_cache(kind)
+    drop_list_cache()
     return {"restored": name}
 
 
@@ -356,9 +363,11 @@ def download_root(kind):
     return next((root for root in roots if os.path.basename(root) == kind), roots[0])
 def open_for_writing(path):
     return open(path, "wb") # noqa: SIM115  (closed by run_download, which writes it chunk by chunk)
-def write_bytes(path, data):
+# A downloaded preview, with its NSFW level and size in the model's info: the browser blurs it as it does Civitai's, until you put your own there.
+def keep_preview(job, path, data, level):
     with open(path, "wb") as out:
         out.write(data)
+    update_info(job["kind"], job["file"], lambda info: info.update(preview={"nsfwLevel": level, "size": len(data)}))
 # The model and the file of a Civitai version that a download takes, with the address to download it from. A version whose model is of
 # another kind, or that has no file ComfyUI loads, is a clear error.
 def version_file(kind, version):
@@ -429,8 +438,8 @@ async def run_download(job, version, file, url):
         SAVING.add(job["id"])
         details = await model_details(version.get("modelId"))
         stat = await in_thread(keep_download, job, part, sha256, {**civitai_summary(version), **details, "checked": time.time()})
-        await save_preview(version, path)
-        drop_list_cache(job["kind"])
+        await save_preview(job, version)
+        drop_list_cache()
         job.update(status="done", done=stat.st_size, total=stat.st_size)
     except asyncio.CancelledError:
         job["status"] = "cancelled"
@@ -443,13 +452,17 @@ async def run_download(job, version, file, url):
             os.remove(part)
         TASKS.pop(job["id"], None)
         SAVING.discard(job["id"])
-# A whole, checked download gets its name, and its Civitai data and hash for Model info. Returns the file's stat.
+# A whole, checked download gets its name, and its Civitai data and hash for Model info, next to what you wrote there about an earlier file of the
+# name (your notes and star stay, as when a file changes). Returns the file's stat.
 def keep_download(job, part, sha256, civitai):
     if os.path.exists(job["path"]):
         raise DownloadError(f"{job['file']} appeared meanwhile: the download was not saved over it.")
     os.replace(part, job["path"])
     stat = os.stat(job["path"])
-    write_info(job["kind"], job["file"], {"user": {}, "size": stat.st_size, "mtime": stat.st_mtime, "sha256": sha256, "civitai": civitai})
+    with INFO_CHANGES:
+        old = read_info(job["kind"], job["file"])
+        write_info(job["kind"], job["file"], {"user": old.get("user", {}), "favorite": old.get("favorite") is True, "size": stat.st_size, "mtime": stat.st_mtime,
+                                              "sha256": sha256, "civitai": civitai})
     return stat
 # The tags, stats and versions of the downloaded model's page (Model info asks again later when this fails).
 async def model_details(model_id):
@@ -461,7 +474,8 @@ async def model_details(model_id):
         logging.warning(f"[ModelForge] Civitai: no model details for {model_id}: {error.text}")
         return {}
 # The first image of the version (not a video), resized by Civitai, as name.preview.<png|jpg|webp> when the model has no preview yet.
-async def save_preview(version, path):
+async def save_preview(job, version):
+    path = job["path"]
     image = next((image for image in images_of(version, 12) if image["type"] != "video"), None)
     if not image or await in_thread(lambda: local_preview(path, set(os.listdir(os.path.dirname(path))))):
         return
@@ -472,7 +486,7 @@ async def save_preview(version, path):
             data = await read_up_to(response, PREVIEW_BYTES)
         if len(data) > PREVIEW_BYTES:
             raise ValueError(f"the image is over {PREVIEW_BYTES // (1024 * 1024)} MB")
-        await in_thread(write_bytes, os.path.splitext(path)[0] + ".preview" + extension, data)
+        await in_thread(keep_preview, job, os.path.splitext(path)[0] + ".preview" + extension, data, image["nsfwLevel"])
     except Exception as error: # The model is there; only its preview is missing (the browser shows Civitai's image instead).
         logging.warning(f"[ModelForge] Civitai preview of {os.path.basename(path)} not saved: {error}")
 def cancel_download(job_id):
@@ -530,7 +544,7 @@ def register_routes():
     async def models_rename(request):
         body = await json_body(request)
         try:
-            return web.json_response(await in_thread(rename_model, body.get("kind", ""), body.get("file"), body.get("to")))
+            return web.json_response(await in_thread(rename_model, body.get("kind", ""), body.get("file"), body.get("to"), body.get("companions")))
         except OSError as error:
             raise web.HTTPBadRequest(text=f"Models: can't rename: {error.strerror or error}.") from None
     @routes.delete("/modelforge/models/file")

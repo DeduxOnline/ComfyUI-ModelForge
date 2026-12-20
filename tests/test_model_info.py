@@ -175,6 +175,7 @@ def test_a_newer_version_than_yours_is_named():
     assert model_info.newer_version({**civitai, "version_id": 23}) is None # Yours is the newest.
     assert model_info.newer_version({**civitai, "version_id": 999}) is None # Yours isn't listed (removed): nothing to compare.
     assert model_info.newer_version({**civitai, "versions": []}) is None
+    assert model_info.newer_version({**civitai, "versions": civitai["versions"][::-1]})["name"] == "v3" # The newest by date, however the page lists them.
 
 
 def test_browser_cards_carry_the_civitai_page(api, models, civitai, monkeypatch):
@@ -191,6 +192,24 @@ def test_browser_cards_carry_the_civitai_page(api, models, civitai, monkeypatch)
     models("loras", "copy of ink.safetensors", b"ink")
     copy = next(item for item in api("GET", "/modelforge/model-browser?kind=loras")[1]["files"] if item["file"] == "copy of ink.safetensors")
     assert copy["sha256"] == "" # Not looked up yet.
+
+
+def test_a_lookup_that_times_out_is_asked_again(api, models, monkeypatch):
+    class Stalled:
+        def __init__(self, **_options):
+            pass
+
+        async def __aenter__(self):
+            raise TimeoutError # As aiohttp's total timeout: without a text.
+
+        async def __aexit__(self, *_error):
+            return False
+    monkeypatch.setattr(model_info.aiohttp, "ClientSession", Stalled)
+    models("loras", "slow.safetensors")
+    info = api("GET", "/modelforge/model-info?kind=loras&file=slow.safetensors")[1]
+    assert info["civitai"]["found"] is False and info["civitai"]["error"] == "TimeoutError"
+    entry = api("GET", "/modelforge/model-browser?kind=loras")[1]["files"][0]
+    assert entry["checked"] is False # Not "Not on Civitai": Look up all asks again.
 
 
 def test_info_without_its_model_details_gets_only_those(api, models, civitai, monkeypatch):

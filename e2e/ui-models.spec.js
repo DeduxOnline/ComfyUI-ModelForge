@@ -106,6 +106,7 @@ for (const vue of [true, false]) {
       await expect(page.locator(".dflb .card", { hasText: "Film - v1" })).toContainText("Flux.1 D");
       await expect(page.locator(".dflb .card", { hasText: "detail" }).locator("button", { hasText: "In use" })).toBeDisabled(); // Load LoRA's first file.
       await expect(page.locator(".dflb .card", { hasText: "detail" }).locator("img")).toHaveJSProperty("naturalWidth", 8); // The preview next to the file.
+      await expect(page.locator(".dflb .card", { hasText: "detail" }).locator("img")).toHaveAttribute("draggable", "false"); // The card is dragged, not its picture (a new Load Image node).
       await page.locator(".dflb .card", { hasText: "ink" }).locator("button", { hasText: /^Use$/ }).click();
       await expect.poll(() => widgetValue(page, loader, "lora_name")).toMatch(/style[\\/]ink\.safetensors/);
       await page.keyboard.press("Escape");
@@ -243,6 +244,9 @@ for (const vue of [true, false]) {
         await card("batchy_a").dragTo(page.locator(`.dflb .tree .row[data-path="${top}"]`)); // Dragging a picked card takes the picked ones along.
         await expect(page.locator(".dflb .status")).toContainText(`Moved to ${top}: 2 LoRAs.`);
         expect(fs.readdirSync(loras(top)).sort()).toEqual(["batchy_a.safetensors", "batchy_b.safetensors", "moved"]);
+        await page.locator(".dflb .status button.undo").click(); // ↶ Undo takes the whole move back.
+        await expect(page.locator(".dflb .status")).toContainText("Moved back 2 LoRAs.");
+        expect(fs.readdirSync(loras(top, "moved")).sort()).toEqual(["batchy_a.safetensors", "batchy_b.safetensors", "batchy_c.safetensors"]);
         await page.locator(".dflb button.select-mode").click(); // Select mode: plain clicks pick.
         await card("batchy_a").locator(".title").click();
         await card("batchy_b").locator(".title").click();
@@ -308,6 +312,9 @@ for (const vue of [true, false]) {
         await page.keyboard.press("Delete");
         await expect(status).toContainText(`Deleted ${top}/c2.safetensors`);
         expect(fs.existsSync(loras(top, "c2.safetensors"))).toBe(false);
+        await card("a").locator(".fav").click(); // Another message leaves ↶ Undo there, with what it takes back.
+        await expect(status).toContainText("is a favorite.");
+        await expect(status.locator("button.undo")).toHaveText(`↶ Undo: Deleted ${top}/c2.safetensors.`);
         await status.locator("button.undo").click();
         await expect(status).toContainText("Brought back 1 LoRA.");
         expect(fs.existsSync(loras(top, "c2.safetensors"))).toBe(true);
@@ -402,11 +409,11 @@ for (const vue of [true, false]) {
       const key = dialog.locator("button", { hasText: "API key" });
       try {
         await answerQuestions(page, () => "e2ekey2026", 1);
-        await key.click();
+        await key.press("Enter", { delay: 200 }); // The Enter that asks for the key doesn't answer the question when it is let go.
         await expect(dialog.locator(".status")).toHaveText("API key saved.");
         await expect(key).toHaveText("🔑 API key ✓");
       } finally {
-        await answerQuestions(page, () => "", 1);
+        await answerQuestions(page, ({ prompt }) => (prompt ? "" : true), 2); // Empty, and yes: remove it.
         await key.click();
         await expect(dialog.locator(".status")).toHaveText("API key removed.");
         await expect(key).toHaveText("🔑 API key");
@@ -481,10 +488,10 @@ for (const vue of [true, false]) {
       await expect(dialog.locator(".card")).toHaveCount(1); // Civitai's Checkpoints only: no LoRA.
       await dialog.locator("input[list]").fill(folder);
       await dialog.locator(".card", { hasText: "Studio XL" }).locator("button", { hasText: "Download" }).click();
-      await expect(dialog.locator(".job.done", { hasText: `${folder}/studio_xl.safetensors` })).toContainText("Done");
-      expect(fs.readFileSync(checkpoints(folder, "studio_xl.safetensors"), "utf8")).toBe(DOWNLOADS[601]);
-      await page.keyboard.press("Escape");
+      await page.keyboard.press("Escape"); // The download goes on with its window closed, and the browser shows the model when it is done.
       const card = page.locator(".dflb .card", { hasText: "Studio XL - v1" });
+      await expect(card).toBeVisible();
+      expect(fs.readFileSync(checkpoints(folder, "studio_xl.safetensors"), "utf8")).toBe(DOWNLOADS[601]);
       await card.locator("button", { hasText: /^Use$/ }).click();
       await expect.poll(() => widgetValue(page, loader, "ckpt_name")).toMatch(new RegExp(`${folder}[\\\\/]studio_xl\\.safetensors`));
       await answerQuestions(page);

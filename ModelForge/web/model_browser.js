@@ -1,7 +1,7 @@
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
 import { MODEL_FILE, openModelInfo } from "./model_info.js";
-import { openCivitaiSearch } from "./civitai.js";
+import { openCivitaiSearch, watchDownloads } from "./civitai.js";
 import { dragSource, dropTarget, pickFolder } from "./move_dialog.js";
 import { addStyleOnce, askConfirm, asking, askText, background, element, openLink } from "./dom.js";
 import { blurSwitch, civitaiMedia } from "./media.js";
@@ -96,6 +96,13 @@ const pathParts = (file) => file.split(/[\\/]/);
 const folderOf = (file) => pathParts(file).slice(0, -1).join("/");
 const shortName = (file) => pathParts(file).pop().replace(/\.[^.]+$/, "");
 const sizeText = (bytes) => (bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(1)} GB` : `${Math.max(0.1, bytes / 1024 ** 2).toFixed(1)} MB`);
+// What the question before a delete says of ↶ Undo: a model whose folder can't keep a trash (model_info.model_list) has none.
+function deleteNote(entries) {
+  const lost = entries.filter((entry) => !entry.undoable).length;
+  if (!lost) return `(↶ Undo brings ${entries.length === 1 ? "it" : "them"} back until ComfyUI restarts.)`;
+  const which = lost < entries.length ? ` for ${lost} of them` : "";
+  return `This is permanent, without ↶ Undo${which}: the model folder is on another drive or read-only.`;
+}
 
 async function fetchList(kind) {
   const response = await api.fetchApi(`/modelforge/model-browser?kind=${kind}`);
@@ -123,7 +130,8 @@ async function openBrowser(node, spec, target = targetOf(node, spec)) {
   const sort = element("select", {}, ...[["name", "Name"], ["new", "Newest first"], ["base", "Base model"], ["downloads", "Most downloaded"], ["likes", "Most liked"],
     ["updated", "Updated on Civitai"], ["size", "Largest first"]].map(([value, label]) => element("option", { value }, label)));
   const tagFilter = element("select", { class: "tag-filter", title: "Civitai's tags of the models looked up" }, element("option", { value: "" }, "All tags"));
-  const status = element("div", { class: "status" });
+  const message = element("span"), undoSlot = element("span");
+  const status = element("div", { class: "status" }, message, undoSlot);
   const tree = element("div", { class: "tree" });
   const grid = element("div", { class: "grid" });
   const lookAll = element("button", { title: `Compute the hash of every ${what} not looked up yet and ask Civitai about it, one by one` }, "Look up all on Civitai");
@@ -161,7 +169,12 @@ async function openBrowser(node, spec, target = targetOf(node, spec)) {
     action();
   }
   const blurToggle = blurSwitch(() => draw());
+  const updates = new Set(); // The downloads of downloadNewer, which tells about them itself.
+  const stopWatching = watchDownloads((_jobs, finished) => {
+    if (finished.some((job) => job.kind === kind && !updates.has(job.id))) background(reload().then(() => say("The download is done: it is in the list.")));
+  });
   function close() {
+    stopWatching();
     remember(`browser.${kind}`, { search: search.value, sort: sort.value, tag: tagFilter.value, scroll: grid.scrollTop }); // Opens where it was closed.
     stopSize();
     closeMenu();
@@ -172,10 +185,14 @@ async function openBrowser(node, spec, target = targetOf(node, spec)) {
   }
   back.addEventListener("mousedown", (event) => { if (event.target === back) close(); });
   document.addEventListener("keydown", onKey, true);
-  // A message; after a rename, a move or a delete, with ↶ Undo (until the next message).
+  // A message; after a rename, a move or a delete, with ↶ Undo. It stays next to the messages that follow (a lookup or a download running in the
+  // background), then naming what it takes back, until it is used or another one takes its place (undo null: the last change can't be undone).
   const say = (text, undo, more) => {
-    status.replaceChildren(text, ...(undo ? [element("button", { class: "undo", title: "Undo it", onclick: () => background(undo()) }, "↶ Undo")] : []),
-      ...(more ? [element("button", { class: "more-action", onclick: () => background(Promise.resolve().then(more[1])) }, more[0])] : []));
+    message.replaceChildren(text, ...(more ? [element("button", { class: "more-action", onclick: () => background(Promise.resolve().then(more[1])) }, more[0])] : []));
+    const last = undoSlot.firstChild;
+    if (undo) undoSlot.replaceChildren(element("button", { class: "undo", title: `Undo: ${text}`, onclick: () => { undoSlot.replaceChildren(); background(undo()); } }, "↶ Undo"));
+    else if (undo === null) undoSlot.replaceChildren();
+    else if (last) last.textContent = `↶ ${last.title}`;
   };
 
   // Picked cards, for the batch bar: picked files, the last one clicked (for Shift ranges), the cards drawn (file -> element) in their order.
@@ -230,7 +247,10 @@ async function openBrowser(node, spec, target = targetOf(node, spec)) {
     }
     return { done: list.length - failed.length, failed };
   }
-  const report = (verb, { done, failed }) => say(`${verb} ${done} ${done === 1 ? what : spec.plural}.${failed.length ? ` Not done: ${failed.join("; ")}` : ""}`);
+  const report = (verb, { done, failed }, undo) => {
+    const missed = failed.length ? ` Not done: ${failed.join("; ")}` : "";
+    say(`${verb} ${done} ${done === 1 ? what : spec.plural}.${missed}`, undo);
+  };
   async function call(path, options) {
     const response = await api.fetchApi(path, options);
     if (!response.ok) throw new Error(await response.text());
@@ -248,18 +268,34 @@ async function openBrowser(node, spec, target = targetOf(node, spec)) {
     const from = new Set([...picked].map(folderOf));
     destination ??= await pickFolder({ title: `Move ${picked.size} ${picked.size === 1 ? what : spec.plural} to…`, folders: allFolders(), current: from.size === 1 ? [...from][0] : null });
     if (destination == null) return;
+    const moves = [];
     const result = await eachPicked("Moving", async (file) => {
       if (folderOf(file) === destination) return;
       const moved = await call("/modelforge/models/rename", { method: "POST", body: JSON.stringify({ kind, file, to: `${destination ? `${destination}/` : ""}${pathParts(file).pop()}` }) });
+      moves.push({ from: file, to: moved.to, companions: moved.companions });
       if (target?.model?.value === file) setWidget(node, target.model, moved.to);
       if (selectedFile === file) selectedFile = moved.to;
     });
     picked.clear();
     await reload();
-    report(`Moved to ${destination || "the top folder"}:`, result);
+    report(`Moved to ${destination || "the top folder"}:`, result, moves.length ? () => moveBack(moves) : undefined);
+  }
+  // Undo a batch move: each file back to the folder it came from, with the files that went along.
+  async function moveBack(moves) {
+    const failed = [];
+    for (const { from, to, companions } of moves) {
+      try {
+        const moved = await call("/modelforge/models/rename", { method: "POST", body: JSON.stringify({ kind, file: to, to: from, companions }) });
+        if (target?.model?.value === to) setWidget(node, target.model, moved.to);
+        if (selectedFile === to) selectedFile = moved.to;
+      } catch (error) { failed.push(`${shortName(to)}: ${error.message}`); }
+    }
+    await reload();
+    report("Moved back", { done: moves.length - failed.length, failed });
   }
   async function batchDelete() {
-    if (!(await askConfirm(`Delete ${picked.size} ${picked.size === 1 ? what : spec.plural}, with their previews and info? (↶ Undo brings them back until ComfyUI restarts.)`))) return;
+    const entries = files.filter((entry) => picked.has(entry.file));
+    if (!(await askConfirm(`Delete ${picked.size} ${picked.size === 1 ? what : spec.plural}, with their previews and info? ${deleteNote(entries)}`))) return;
     const undo = [], group = `${Date.now()}-${picked.size}`; // The trash keeps the whole batch together, however big.
     const result = await eachPicked("Deleting", async (file) => {
       const deleted = await call(`/modelforge/models/file?kind=${kind}&file=${encodeURIComponent(file)}&batch=${group}`, { method: "DELETE" });
@@ -268,7 +304,7 @@ async function openBrowser(node, spec, target = targetOf(node, spec)) {
     picked.clear();
     await reload();
     report("Deleted", result);
-    if (undo.length) say(status.textContent, () => restore(undo));
+    if (undo.length) say(message.textContent, () => restore(undo));
   }
   // Undo deletes: the models come back where they were, with their previews and info (from the trash next to the model folder).
   async function restore(ids) {
@@ -302,8 +338,8 @@ async function openBrowser(node, spec, target = targetOf(node, spec)) {
     const url = entry.preview ? api.apiURL(`/modelforge/model-preview?kind=${kind}&file=${encodeURIComponent(entry.file)}&t=${entry.mtime}`) : entry.image?.url;
     if (!url) box.append(element("span", { class: "none" }, spec.icon));
     else {
-      // A saved preview is yours: never blurred. Civitai's: R and up blurred (Blur NSFW), a video waits for ▶.
-      const { wrapper, media } = civitaiMedia(url, entry.preview ? null : entry.image, { video: !entry.preview && entry.image?.type === "video" });
+      // Civitai's pictures, also the one a download saved as the preview: R and up blurred (Blur NSFW), a video waits for ▶. A preview of yours never is.
+      const { wrapper, media } = civitaiMedia(url, entry.preview ? { nsfwLevel: entry.preview_level } : entry.image, { video: !entry.preview && entry.image?.type === "video" });
       media.addEventListener("error", () => wrapper.replaceWith(element("span", { class: "none", title: "The preview could not be loaded" }, spec.icon)));
       box.append(wrapper);
     }
@@ -355,6 +391,7 @@ async function openBrowser(node, spec, target = targetOf(node, spec)) {
     } catch (error) {
       return say(error.message);
     }
+    updates.add(job.id);
     while (job.status === "downloading") {
       say(`Downloading ${entry.newer.name} of ${entry.name || shortName(entry.file)}${job.total ? `: ${Math.floor((100 * job.done) / job.total)}%` : "…"}`);
       await new Promise((resolve) => setTimeout(resolve, 700));
@@ -362,7 +399,7 @@ async function openBrowser(node, spec, target = targetOf(node, spec)) {
     }
     if (job.status !== "done") return say(`${entry.newer.name}: ${job.error || job.status}.`);
     await reload();
-    say(`Downloaded ${job.file} next to ${entry.file}.`, null, [`🗑 Delete the old ${shortName(entry.file)}`, () => deleteFile(entry)]);
+    say(`Downloaded ${job.file} next to ${entry.file}.`, undefined, [`🗑 Delete the old ${shortName(entry.file)}`, () => deleteFile(entry)]);
   }
   // ⇆ Compare: two side by side, what differs marked (Ctrl+click two cards, then ⇆ Compare; or a card's menu with one other picked).
   function compare(a, b) {
@@ -462,15 +499,15 @@ async function openBrowser(node, spec, target = targetOf(node, spec)) {
     draw();
     background(app.refreshComboInNodes?.());
   }
-  async function renameTo(file, to, moved) {
-    const response = await api.fetchApi("/modelforge/models/rename", { method: "POST", body: JSON.stringify({ kind, file, to }) });
+  async function renameTo(file, to, moved, companions) {
+    const response = await api.fetchApi("/modelforge/models/rename", { method: "POST", body: JSON.stringify({ kind, file, to, companions }) });
     if (!response.ok) return say(await response.text());
     const result = await response.json();
     if (result.to === file) return;
     if (target?.model?.value === file) setWidget(node, target.model, result.to);
     if (selectedFile === file) selectedFile = result.to;
     await reload();
-    say(`${moved ? "Moved" : "Renamed"} ${file} to ${result.to}. Workflows that use the old name need the new one.`, () => renameTo(result.to, file, moved));
+    say(`${moved ? "Moved" : "Renamed"} ${file} to ${result.to}. Workflows that use the old name need the new one.`, () => renameTo(result.to, file, moved, result.companions)); // With the files that went along, also from next to another model of the name.
   }
   async function renameFile(entry) {
     const to = (await askText(`New name for ${entry.file} (the extension stays; folders with /):`, entry.file.replace(/\.[^./\\]+$/, "")))?.trim();
@@ -488,7 +525,7 @@ async function openBrowser(node, spec, target = targetOf(node, spec)) {
     await renameTo(entry.file, `${destination ? `${destination}/` : ""}${pathParts(entry.file).pop()}`, true);
   }
   async function deleteFile(entry) {
-    if (!(await askConfirm(`Delete ${entry.file}, its preview and its info? (↶ Undo brings it back until ComfyUI restarts.)`))) return;
+    if (!(await askConfirm(`Delete ${entry.file}, its preview and its info? ${deleteNote([entry])}`))) return;
     const response = await api.fetchApi(`/modelforge/models/file?kind=${kind}&file=${encodeURIComponent(entry.file)}`, { method: "DELETE" });
     if (!response.ok) return say(await response.text());
     const { undo } = await response.json();
@@ -630,7 +667,6 @@ async function openBrowser(node, spec, target = targetOf(node, spec)) {
     element("div", { class: "top" }, search, base, tagFilter, sort, dupesButton, updatesButton, selectMode, lookAll, blurToggle,
       ...(spec.manage && spec.civitai !== false ? [element("button", { class: "go find", title: `Search Civitai and download ${spec.plural} into models/${kind}`, onclick: () => background(openCivitaiSearch({
         kind, title: spec.title, plural: spec.plural, icon: spec.icon, hint: spec.civitaiHint ?? "", folders: [...new Set(files.map((entry) => folderOf(entry.file)).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
-        onChange: () => background(reload().then(() => say("The download is done: it is in the list."))),
       })) }, "＋ Find on Civitai")] : []),
       keysButton(`${spec.title} Browser`, KEYS), element("button", { onclick: close }, "Close")),
     element("div", { class: "top" }, element("span", { class: "muted" }, hint), status),

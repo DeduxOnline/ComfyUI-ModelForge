@@ -1,6 +1,6 @@
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
-import { addStyleOnce, asking, askText, background, element, openLink } from "./dom.js";
+import { addStyleOnce, askConfirm, asking, askText, background, element, openLink } from "./dom.js";
 import { blurSwitch, civitaiMedia } from "./media.js";
 
 // "Find on Civitai" in the LoRA, Checkpoint and Diffusion Model Browsers (the Create of their files): search Civitai, pick a version, download it
@@ -41,10 +41,32 @@ async function call(path, options) {
   return response.json();
 }
 
-// kind: the model kind; folders: the existing folders, offered for "Save to"; base: the connected model's base model, to search for it first;
-// onChange(): called when a download is done, so the opener shows the new file.
+// The server's downloads go on with this window closed, so they are watched here and not in the window: while one runs the server is asked every
+// 700 ms, and one that finishes is told to the watchers (this window, the open model browser) and put in the nodes' lists.
+const watchers = new Set(); // watcher(jobs, finished)
+let running = new Set(), polls = 0, timer = null; // running: the ids of the downloads seen running.
+export function watchDownloads(watcher) {
+  watchers.add(watcher);
+  return () => watchers.delete(watcher);
+}
+async function pollDownloads() {
+  const poll = ++polls;
+  clearTimeout(timer);
+  let jobs = null;
+  try { jobs = (await call("/modelforge/civitai/downloads")).jobs; } catch { /* Asked again below. */ }
+  if (poll !== polls) return; // Asked again meanwhile: that answer is newer.
+  if (jobs) {
+    const finished = jobs.filter((job) => job.status === "done" && running.has(job.id));
+    running = new Set(jobs.filter((job) => job.status === "downloading").map((job) => job.id));
+    for (const watcher of watchers) watcher(jobs, finished);
+    if (finished.length) background(app.refreshComboInNodes?.()); // The lists of the loader nodes get the new file.
+  }
+  if (running.size) timer = setTimeout(() => background(pollDownloads()), 700);
+}
+
+// kind: the model kind; folders: the existing folders, offered for "Save to"; base: the connected model's base model, to search for it first.
 // title / plural / icon: what the dialog calls the models ("LoRA", "LoRAs", 🎴); hint: a line about what to pick (diffusion models).
-export async function openCivitaiSearch({ kind = "loras", title = "LoRA", plural = "LoRAs", icon = "🎴", hint = "", folders = [], base = "", onChange = () => {} } = {}) {
+export async function openCivitaiSearch({ kind = "loras", title = "LoRA", plural = "LoRAs", icon = "🎴", hint = "", folders = [], base = "" } = {}) {
   addStyle();
   const query = element("input", { class: "query", placeholder: `Search ${plural} on Civitai…` });
   const baseSelect = element("select", { title: "Base model" }, element("option", { value: "" }, "All base models"), ...BASES.map((name) => element("option", { value: name }, name)));
@@ -58,13 +80,13 @@ export async function openCivitaiSearch({ kind = "loras", title = "LoRA", plural
   const grid = element("div", { class: "grid" });
   const jobsBox = element("div", { class: "jobs" });
   const back = element("div", { class: "dfcv-back" });
-  let items = [], next = null, searchRun = 0, polling = null, knownDone = new Set();
+  let items = [], next = null, searchRun = 0;
   const say = (text) => { status.textContent = text; };
   const onKey = (event) => { if (asking()) return; if (event.key === "Escape") { event.stopPropagation(); close(); } };
   const blurToggle = blurSwitch(() => drawGrid());
+  const stopWatching = watchDownloads(showJobs);
   function close() {
-    clearTimeout(polling);
-    polling = null;
+    stopWatching();
     blurToggle.dispose();
     back.remove();
     document.removeEventListener("keydown", onKey, true);
@@ -83,6 +105,7 @@ export async function openCivitaiSearch({ kind = "loras", title = "LoRA", plural
     if (keyButton.dataset.source === "environment") return say("The API key comes from CIVITAI_API_KEY in ComfyUI's environment: change it there.");
     const key = (await askText("Your Civitai API key (Civitai → Account settings → API keys). It is kept in the ComfyUI user folder and only sent to Civitai. Empty removes it:", ""));
     if (key === null) return;
+    if (!key.trim() && !(keyButton.dataset.source && await askConfirm("Remove the saved Civitai API key?"))) return;
     try {
       const result = await call("/modelforge/civitai/key", { method: "POST", body: JSON.stringify({ key: key.trim() }) });
       say(result.set ? "API key saved." : "API key removed.");
@@ -151,16 +174,13 @@ export async function openCivitaiSearch({ kind = "loras", title = "LoRA", plural
   async function start(item, version) {
     try {
       const job = await call("/modelforge/civitai/download", { method: "POST", body: JSON.stringify({ kind, version_id: version.id, folder: folder.value.trim() }) });
+      running.add(job.id); // Told as finished also when it is done before the first answer.
       say(`Downloading ${job.file}…`);
-      await poll();
+      await pollDownloads();
     } catch (error) { say(error.message); }
   }
-  // The downloads, until none is running: progress, Stop, and Clear for finished ones. A finished one marks its card and tells the opener.
-  async function poll() {
-    clearTimeout(polling);
-    let jobs = [];
-    try { jobs = (await call("/modelforge/civitai/downloads")).jobs; } catch { /* Shown again on the next poll. */ }
-    if (!back.isConnected) return;
+  // The downloads: progress, Stop, and Clear for finished ones. One that finishes marks its card.
+  function showJobs(jobs, finished) {
     jobsBox.replaceChildren(...jobs.map((job) => {
       const percent = job.total ? Math.min(100, Math.round((job.done / job.total) * 100)) : 0;
       const state = { downloading: `${percent}% · ${megabytes(job.done)}${job.total ? ` of ${megabytes(job.total)}` : ""}`, done: "✓ Done", cancelled: "Stopped", error: job.error }[job.status] ?? job.status;
@@ -168,22 +188,14 @@ export async function openCivitaiSearch({ kind = "loras", title = "LoRA", plural
         element("span", { class: "name", title: job.file }, `${job.model}${job.version ? ` · ${job.version}` : ""} → ${job.file}`),
         ...(job.status === "downloading" ? [element("progress", { max: 100, value: percent })] : []),
         element("span", { class: "state" }, state),
-        element("button", { onclick: async () => { await api.fetchApi(`/modelforge/civitai/downloads?id=${job.id}`, { method: "DELETE" }); await poll(); } },
+        element("button", { onclick: async () => { await api.fetchApi(`/modelforge/civitai/downloads?id=${job.id}`, { method: "DELETE" }); await pollDownloads(); } },
           job.status === "downloading" ? "Stop" : "Clear"));
     }));
-    let changed = false;
-    for (const job of jobs.filter((entry) => entry.status === "done" && !knownDone.has(entry.id))) {
-      knownDone.add(job.id);
-      changed = true;
+    for (const job of finished) {
       say(`Downloaded ${job.file}: it is in the browser and the loaders' lists.`);
       for (const item of items) for (const version of item.versions) if (version.id === job.version_id) version.installed = job.file;
     }
-    if (changed) {
-      drawGrid();
-      onChange();
-      background(app.refreshComboInNodes?.()); // The lists of the loader nodes get the new file.
-    }
-    if (jobs.some((job) => job.status === "downloading")) polling = setTimeout(() => background(poll()), 700);
+    if (finished.length) drawGrid();
   }
 
   query.addEventListener("keydown", (event) => { if (event.key === "Enter") background(search()); });
@@ -197,7 +209,5 @@ export async function openCivitaiSearch({ kind = "loras", title = "LoRA", plural
     grid, jobsBox));
   document.body.append(back);
   query.focus();
-  // Downloads finished before this dialog opened are not news.
-  try { for (const job of (await call("/modelforge/civitai/downloads")).jobs) if (job.status === "done") knownDone.add(job.id); } catch { /* No list yet. */ }
-  await Promise.all([showKey(), poll(), search()]);
+  await Promise.all([showKey(), pollDownloads(), search()]);
 }

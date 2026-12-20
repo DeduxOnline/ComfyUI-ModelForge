@@ -76,8 +76,17 @@ async function ask(kind, options, fallback) {
 export async function askConfirm(message, type = "default") {
   return (await ask("confirm", { title: "ModelForge", message, type }, () => window.confirm(message))) === true;
 }
+// ComfyUI's text question is confirmed when Enter is let go, so the Enter that asked it (on a button, in a menu) would answer it at once, unseen:
+// it is asked once that Enter is up (or the window left, where its release isn't seen).
+let enterUp = Promise.resolve(), letGo = () => {};
+window.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && !event.repeat) enterUp = new Promise((resolve) => { letGo = resolve; });
+}, true);
+window.addEventListener("keyup", (event) => { if (event.key === "Enter") letGo(); }, true);
+window.addEventListener("blur", () => letGo());
 // The text typed, or null when cancelled.
 export async function askText(message, defaultValue = "") {
+  await enterUp;
   const answer = await ask("prompt", { title: "ModelForge", message, defaultValue }, () => window.prompt(message, defaultValue));
   return typeof answer === "string" ? answer : null;
 }

@@ -75,8 +75,11 @@ export function dropTarget(target, kind, onDrop) {
     onDrop(item.name);
   });
 }
+// Its pictures and links are not dragged by themselves: ComfyUI takes a picture dropped anywhere on the page as a new Load Image node (or opens the
+// workflow in it).
 export function dragSource(source, kind, name) {
   source.setAttribute("draggable", "true");
+  for (const inner of source.querySelectorAll("img, a")) inner.setAttribute("draggable", "false");
   source.addEventListener("dragstart", (event) => {
     event.dataTransfer.setData(DRAG_TYPE, JSON.stringify({ kind, name }));
     event.dataTransfer.effectAllowed = "move";
