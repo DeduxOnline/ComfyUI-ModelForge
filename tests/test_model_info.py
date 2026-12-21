@@ -170,6 +170,14 @@ def test_a_refresh_that_fails_keeps_what_was_known(answer, why):
     assert note is None and kept["model_name"] == "Ink 2" and kept["tags"] == ["ink"]
 
 
+def test_a_version_for_another_model_size_is_no_update():
+    assert [model_info.model_size(name) for name in ("V4-29B", "Anima2.9B v2", "2.9B v1 Release", "v1.0 A2.9B", "v3.8b", "turbo-v1.2b", "Anima-2.9B v6.9B", "v2.9", "V3", None)] == \
+        ["2.9", "2.9", "2.9", "2.9", "", "", "2.9", "", "", ""]
+    versions = [{"id": 4, "name": "V4-29B", "base_model": "Anima", "published": "2026-03"}, {"id": 3, "name": "V3", "base_model": "Anima", "published": "2026-02"}]
+    assert model_info.newer_version({"version_id": 3, "versions": versions}) is None # The 2.9B one is no newer V3.
+    assert model_info.newer_version({"version_id": 3, "versions": [*versions, {"id": 5, "name": "V5", "base_model": "Anima", "published": "2026-04"}]})["id"] == 5
+
+
 def test_a_newer_version_than_yours_is_named():
     civitai = {**civitai_summary(CIVITAI_VERSION), **model_info.civitai_details(INK_PAGE)}
     assert model_info.newer_version(civitai) == {"id": 23, "name": "v3", "url": "https://civitai.com/models/11?modelVersionId=23"}

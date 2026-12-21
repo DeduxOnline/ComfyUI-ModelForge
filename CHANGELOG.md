@@ -111,6 +111,11 @@ nodes and features, a patch for fixes. Each version is a [release on GitHub](htt
 
 ### Fixed
 
+- A 2.9B version and a 2B one of the same Civitai model (Turbo-ANIMA V3 and V4-29B) were taken as an older and a newer version of each other:
+  🆕, ⧉ and Model info's versions now go by the model size in the version's name.
+- **Use these settings** didn't find samplers and prompts inside subgraphs or behind Reroute nodes, and the **Sampler preset** didn't follow a
+  Reroute to the model; the preset also set steps or CFG fed by a link, which a run ignores, and said they were set.
+- **Model info** on Load CLIP Vision always opened with an error: it is no longer offered there.
 - A lookup on Civitai or a download again removed the NSFW level of a downloaded preview (it showed unblurred), and a model renamed while it was
   being looked up got its result under the old name.
 - A lookup that couldn't reach Civitai said nothing, and Look up all said "Done."; now the card and the end of Look up all name them.

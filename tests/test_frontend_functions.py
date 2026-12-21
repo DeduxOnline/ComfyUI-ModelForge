@@ -84,6 +84,23 @@ def test_the_message_about_newer_versions_names_the_first_ones():
 
 
 @needs_node
+def test_settings_from_a_picture_reach_samplers_in_subgraphs_and_through_reroutes():
+    source = js_source("apply_settings.js", "widgetOf", "linked", "setWidget", "isSampler", "inputNode", "allNodes", "notSet", "applySettings")
+    script = source + """
+const app = {};
+const widgets = (values) => Object.entries(values).map(([name, value]) => ({ name, value }));
+const text = { comfyClass: "CLIPTextEncode", widgets: widgets({ text: "old" }), inputs: [] };
+const reroute = { type: "Reroute", getInputNode: () => text };
+const sampler = { comfyClass: "KSampler", widgets: widgets({ seed: 1, steps: 2, cfg: 3, sampler_name: "a", scheduler: "b" }), inputs: [{ name: "positive", link: 1 }], getInputNode: () => reroute };
+const inner = { nodes: [sampler, reroute, text] };
+const result = applySettings({ positive: "new", steps: 30 }, { nodes: [{ subgraph: inner }, { subgraph: inner }] });
+console.log(JSON.stringify([result.done, text.widgets[0].value, sampler.widgets[1].value]));
+"""
+    done, prompt, steps = json.loads(subprocess.run(["node", "-"], input=script, capture_output=True, text=True, check=True, encoding="utf-8").stdout)
+    assert (prompt, steps) == ("new", 30) and done == ["positive prompt in CLIPTextEncode", "steps in KSampler"] # Once, though the subgraph is used twice.
+
+
+@needs_node
 def test_a_card_says_which_version_of_its_model_it_is():
     version = lambda name, published="": {"file": f"{name}.safetensors", "published": published}
     v1, v2, v3 = version("v1", "2026-01-01"), version("v2", "2026-02-01"), version("v3", "2026-03-01")
@@ -103,7 +120,7 @@ def test_the_question_before_a_delete_promises_undo_only_where_there_is_one():
 
 @needs_node
 def test_settings_from_a_picture_leave_linked_widgets_alone():
-    source = js_source("apply_settings.js", "widgetOf", "linked", "setWidget", "isSampler", "inputNode", "notSet", "applySettings")
+    source = js_source("apply_settings.js", "widgetOf", "linked", "setWidget", "isSampler", "inputNode", "allNodes", "notSet", "applySettings")
     script = source + """
 const app = {};
 const widgets = (values) => Object.entries(values).map(([name, value]) => ({ name, value }));

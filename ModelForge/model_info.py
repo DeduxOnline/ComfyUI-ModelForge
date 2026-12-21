@@ -266,6 +266,7 @@ def civitai_found(civitai, user):
         "model_id": civitai.get("model_id") if found else None, # With these the browser knows the versions of one model next to each other.
         "version_id": civitai.get("version_id") if found else None,
         "published": (own_version(civitai) or {}).get("published") or "" if found else "",
+        "size": model_size(civitai.get("version_name")) if found else "",
         "name": user.get("name") or (" - ".join(part for part in (civitai.get("model_name"), civitai.get("version_name")) if part) if found else ""),
         "url": civitai.get("url") if found else None,
         "tags": civitai.get("tags") or [] if found else [],
@@ -277,13 +278,20 @@ def civitai_found(civitai, user):
 # Your file's version among the versions of its model's page, or None.
 def own_version(civitai):
     return next((version for version in civitai.get("versions") or [] if version.get("id") == civitai.get("version_id")), None)
-# The newest version on Civitai for your version's base model when it isn't yours (and came out after yours): "an update is out". A model page often
+# The newest version on Civitai for your version's base model and size when it isn't yours (and came out after yours): "an update is out". A model page often
 # has versions for other base models too (an SDXL LoRA's page gets an Anima one), which are not updates of your file.
+# The model size a version is for, from its name: Civitai lists Anima 2B and 2.9B under one base model ("V4-29B", "Anima2.9B v2" give "2.9"; "" when
+# none is named). A number right after v or another digit is the version's own ("v1.2b", "v6.9B").
+SIZE = re.compile(r"(?<![v\d.])(\d)[._]?(\d)\s*b(?![a-z])", re.IGNORECASE)
+def model_size(name):
+    match = SIZE.search(str(name or ""))
+    return f"{match.group(1)}.{match.group(2)}" if match else ""
 def newer_version(civitai):
     versions, mine = civitai.get("versions") or [], own_version(civitai)
     if not mine:
         return None
-    newest = max((version for version in versions if version.get("base_model") == mine.get("base_model")), key=lambda version: version.get("published", "")) # By date: a page can list them in another order.
+    alike = lambda version: version.get("base_model") == mine.get("base_model") and model_size(version.get("name")) == model_size(mine.get("name"))
+    newest = max((version for version in versions if alike(version)), key=lambda version: version.get("published", "")) # By date: a page can list them in another order.
     if newest is mine or newest.get("published", "") <= mine.get("published", ""):
         return None
     return {"id": newest["id"], "name": newest.get("name", ""), "url": f"https://civitai.com/models/{civitai.get('model_id')}?modelVersionId={newest['id']}"}

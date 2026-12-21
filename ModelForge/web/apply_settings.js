@@ -58,7 +58,7 @@ export function settingsOf(meta) {
 
 const widgetOf = (node, name) => node.widgets?.find((widget) => widget.name === name);
 // A widget fed by a link takes its value from there: setting it changes nothing in a run.
-const linked = (node, name) => !!node.inputs?.some((input) => input.name === name && input.link != null);
+export const linked = (node, name) => !!node.inputs?.some((input) => input.name === name && input.link != null);
 function setWidget(node, name, value) {
   const widget = widgetOf(node, name);
   if (!widget || linked(node, name)) return false;
@@ -69,10 +69,21 @@ function setWidget(node, name, value) {
   return true;
 }
 const isSampler = (node) => ["steps", "cfg", "sampler_name", "scheduler"].every((name) => widgetOf(node, name));
-// The node feeding an input of a node (by the input's name), if any.
+// The node feeding an input of a node (by the input's name), if any, through Reroute nodes.
 function inputNode(node, name) {
   const slot = node.inputs?.findIndex((input) => input.name === name) ?? -1;
-  return slot >= 0 ? node.getInputNode?.(slot) : null;
+  let source = slot >= 0 ? node.getInputNode?.(slot) : null;
+  for (let hops = 0; source && (source.type ?? source.comfyClass) === "Reroute" && hops < 100; hops++) source = source.getInputNode?.(0);
+  return source;
+}
+// Every node of the workflow, those inside subgraphs too (a subgraph used twice counted once).
+function allNodes(graph, found = new Set()) {
+  for (const node of graph?.nodes ?? []) {
+    if (found.has(node)) continue;
+    found.add(node);
+    if (node.subgraph) allNodes(node.subgraph, found);
+  }
+  return [...found];
 }
 // What a sampler didn't take: a value that comes from a link, or a sampler or scheduler this ComfyUI doesn't have.
 function notSet(sampler, settings, set, seedName) {
@@ -89,7 +100,7 @@ function notSet(sampler, settings, set, seedName) {
 // Puts the settings into the workflow and says what it did: a list like ["positive prompt in CLIP Text Encode", "seed, steps... in KSampler"].
 export function applySettings(settings, graph = app.graph) {
   const done = [], skipped = [];
-  const nodes = graph?.nodes ?? [];
+  const nodes = allNodes(graph);
   const samplers = nodes.filter(isSampler);
   // Prompts: the text nodes (CLIP Text Encode) on a sampler's positive and negative inputs.
   if (settings.positive != null || settings.negative != null) {

@@ -1,6 +1,8 @@
 import { api } from "../../scripts/api.js";
 import { MODEL_FILE } from "./model_info.js";
 
+// A Reroute node passes on what comes in, its input typed "*".
+const isReroute = (node) => (node.type ?? node.comfyClass) === "Reroute";
 // The model a node gets and its base model, for the sampler preset's Auto (sampler_presets.js): the model is traced back through the nodes in
 // between to the loader, like Load Checkpoint or Load Diffusion Model; the base is Civitai's, from Model info.
 const MODEL_WIDGETS = [[/ckpt|checkpoint/i, "checkpoints"], [/unet|diffusion/i, "diffusion_models"]];
@@ -8,7 +10,7 @@ function modelSource(node) {
   const seen = new Set();
   for (let current = node; current && !seen.has(current.id);) {
     seen.add(current.id);
-    const slot = current.inputs?.findIndex((input) => input.type === "MODEL") ?? -1;
+    const slot = isReroute(current) ? 0 : current.inputs?.findIndex((input) => input.type === "MODEL") ?? -1;
     const source = slot >= 0 ? current.getInputNode(slot) : null;
     if (!source) return null;
     for (const [pattern, kind] of MODEL_WIDGETS) {

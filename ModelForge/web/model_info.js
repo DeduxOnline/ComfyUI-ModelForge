@@ -20,6 +20,7 @@ const KIND_BY_WIDGET = [
 export const MODEL_FILE = /\.(safetensors|ckpt|pt|pth|bin|gguf|sft)$/i;
 function modelWidgets(node) {
   const found = [];
+  if (/vision/i.test(node.comfyClass ?? "")) return found; // Load CLIP Vision: its clip_name is in models/clip_vision, which has no Model info.
   for (const widget of node.widgets ?? []) {
     if (typeof widget.value !== "string" || !MODEL_FILE.test(widget.value)) continue;
     const match = KIND_BY_WIDGET.find(([pattern]) => pattern.test(widget.name));
@@ -145,12 +146,17 @@ function slider(images) {
 // The model's versions on Civitai, newest first: yours marked, a newer one than yours marked new; each opens its page.
 const VERSION_STATES = { mine: { className: "mine", title: "Your version", mark: "● " }, newer: { className: "newer", title: "Newer than yours", mark: "🆕 " },
   other: { className: "", title: "", mark: "" } };
+// The model size a version is for, from its name, as model_info.model_size: Anima 2B and 2.9B share a base model on Civitai.
+export function modelSize(name) {
+  const match = /(?<![v\d.])(\d)[._]?(\d)\s*b(?![a-z])/i.exec(String(name ?? ""));
+  return match ? `${match[1]}.${match[2]}` : "";
+}
 function versionList(civitai) {
   const mine = civitai.versions.find((version) => version.id === civitai.version_id);
   return element("div", { class: "versions" }, ...civitai.versions.map((version) => {
     let state = VERSION_STATES.other;
     if (version.id === civitai.version_id) state = VERSION_STATES.mine;
-    else if (mine && version.base_model === mine.base_model && version.published > mine.published) state = VERSION_STATES.newer;
+    else if (mine && version.base_model === mine.base_model && modelSize(version.name) === modelSize(mine.name) && version.published > mine.published) state = VERSION_STATES.newer;
     return element("a", { class: `version ${state.className}`, href: `https://civitai.com/models/${civitai.model_id}?modelVersionId=${version.id}`,
       target: "_blank", rel: "noopener", title: [state.title, version.base_model, dateText(version.published)].filter(Boolean).join(" · ") },
     `${state.mark}${version.name}`);

@@ -2,6 +2,7 @@ import { app } from "../../scripts/app.js";
 import { background } from "./dom.js";
 import { modelSource, fetchBases, baseOf } from "./model_bases.js";
 import { request, toast } from "./comfy.js";
+import { linked } from "./apply_settings.js";
 
 // The sampler preset in the right-click menu of KSampler, KSampler Advanced and any node with steps, cfg, sampler_name and scheduler: Auto sets the
 // settings recommended for the connected checkpoint's family (Anima, Anima Turbo, Illustrious, NoobAI eps and v-pred), by its base model from
@@ -15,14 +16,19 @@ async function loadPresets() {
 const widgetsOf = (node) => Object.fromEntries(FIELDS.map((name) => [name, node.widgets?.find((widget) => widget.name === name)]));
 const isSampler = (node) => Object.values(widgetsOf(node)).every(Boolean);
 
-// Sets the node's widgets to a preset; a sampler or scheduler this ComfyUI doesn't have is left as it is. Returns the names of the ones skipped.
+// Sets the node's widgets to a preset. Left as they are: one fed by a link (the run takes the link's value), and a sampler or scheduler this
+// ComfyUI doesn't have. Returns those, with why.
 export function applyPreset(node, preset) {
   const skipped = [];
   for (const [name, widget] of Object.entries(widgetsOf(node))) {
     const value = preset[name];
     const values = widget.options?.values;
+    if (linked(node, name)) {
+      skipped.push(`${name} (comes from a link)`);
+      continue;
+    }
     if (value === undefined || (Array.isArray(values) && !values.includes(value))) {
-      skipped.push(name);
+      skipped.push(`${name} (this ComfyUI doesn't have it)`);
       continue;
     }
     widget.value = value;
@@ -35,7 +41,7 @@ export function applyPreset(node, preset) {
 function applyAndSay(node, preset) {
   const skipped = applyPreset(node, preset);
   const settings = `${preset.steps} steps, CFG ${preset.cfg}, ${preset.sampler_name}, ${preset.scheduler}`;
-  if (skipped.length) toast("warn", `Sampler preset ${preset.name}`, `${settings}; not set (this ComfyUI doesn't have it): ${skipped.join(", ")}`);
+  if (skipped.length) toast("warn", `Sampler preset ${preset.name}`, `${settings}; not set: ${skipped.join(", ")}`);
   else toast("success", `Sampler preset ${preset.name}`, preset.note ? `${settings}. ${preset.note}` : settings);
 }
 
