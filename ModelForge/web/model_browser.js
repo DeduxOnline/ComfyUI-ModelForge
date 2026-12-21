@@ -377,7 +377,7 @@ async function openBrowser(node, spec, target = targetOf(node, spec)) {
   let onlyDupes = false;
   // Who is whose copy or version, worked out once per draw (draw() calls indexFiles first): asked for each card, a scan of every file was N² a draw.
   let bySha = new Map(), byModel = new Map(), versionIds = new Set();
-  const modelKey = (entry) => `${entry.model_id} ${entry.base_model} ${entry.size}`; // A 2.9B version is no newer 2B one.
+  const modelKey = (entry) => `${entry.model_id} ${entry.base_model} ${entry.model_size}`; // A 2.9B version is no newer 2B one.
   function indexFiles() {
     const add = (map, key, entry) => map.set(key, [...(map.get(key) ?? []), entry]);
     bySha = new Map();

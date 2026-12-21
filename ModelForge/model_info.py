@@ -266,7 +266,7 @@ def civitai_found(civitai, user):
         "model_id": civitai.get("model_id") if found else None, # With these the browser knows the versions of one model next to each other.
         "version_id": civitai.get("version_id") if found else None,
         "published": (own_version(civitai) or {}).get("published") or "" if found else "",
-        "size": model_size(civitai.get("version_name")) if found else "",
+        "model_size": model_size(civitai.get("version_name")) if found else "", # Not "size": that is the file's, in bytes.
         "name": user.get("name") or (" - ".join(part for part in (civitai.get("model_name"), civitai.get("version_name")) if part) if found else ""),
         "url": civitai.get("url") if found else None,
         "tags": civitai.get("tags") or [] if found else [],
