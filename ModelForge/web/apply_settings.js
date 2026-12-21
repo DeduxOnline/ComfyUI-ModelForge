@@ -93,12 +93,12 @@ export function applySettings(settings, graph = app.graph) {
   const samplers = nodes.filter(isSampler);
   // Prompts: the text nodes (CLIP Text Encode) on a sampler's positive and negative inputs.
   if (settings.positive != null || settings.negative != null) {
-    for (const [field, key] of [["positive", "positive"], ["negative", "negative"]]) {
-      if (settings[key] == null) continue;
+    for (const field of ["positive", "negative"]) {
+      if (settings[field] == null) continue;
       const encoders = new Set(samplers.map((sampler) => inputNode(sampler, field)).filter((node) => node && widgetOf(node, "text")));
       for (const node of encoders) {
         if (linked(node, "text")) skipped.push(`${field} prompt (the text of ${node.title || node.comfyClass} comes from a link)`);
-        else if (setWidget(node, "text", settings[key])) done.push(`${field} prompt in ${node.title || node.comfyClass}`);
+        else if (setWidget(node, "text", settings[field])) done.push(`${field} prompt in ${node.title || node.comfyClass}`);
       }
     }
     if (!done.length && !skipped.length) skipped.push("prompts (no prompt node feeds a sampler)");

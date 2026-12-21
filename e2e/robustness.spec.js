@@ -4,7 +4,6 @@ const path = require("path");
 const { test, expect, runPrompt, basePath, baseDir, writeFile } = require("./helpers");
 const { REPO } = require("./settings");
 
-const MODES = ["random", "deck", "shuffle", "balanced", "combinations", "mutate"];
 const MODELFORGE = (...parts) => basePath("user", "DiceForge", ...parts);
 // The server still runs prompts normally (after an error or a damaged file).
 async function stillWorks(request) {

@@ -1,6 +1,6 @@
 import { addStyleOnce, asking, element } from "./dom.js";
 
-// The folder picker of "⇄ Move" in the model browsers and the Wildcard Browser: the existing folders (the current one marked), the top folder, and a
+// The folder picker of "⇄ Move" in the model browsers: the existing folders (the current one marked), the top folder, and a
 // field for a new folder (made by the move, a / for subfolders). Resolves with the folder ("" for the top folder), or null when cancelled.
 const STYLE = `
 .dfmv-back{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:10003;display:flex;align-items:center;justify-content:center}
@@ -51,8 +51,8 @@ export function pickFolder({ title, folders, current = "" }) {
 }
 
 // Drag and drop between a browser's items and its folder tree: what is dragged (its kind and name), and whether a drop target accepts it.
-export const DRAG_TYPE = "application/x-modelforge-move";
-export function dragged(event) {
+const DRAG_TYPE = "application/x-modelforge-move";
+function dragged(event) {
   try { return JSON.parse(event.dataTransfer.getData(DRAG_TYPE)); } catch { return null; }
 }
 // Makes target a drop place for items of kind: highlighted while one is over it, onDrop(name) when it is dropped.

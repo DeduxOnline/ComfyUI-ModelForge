@@ -133,6 +133,7 @@ def test_model_browser_and_preview_routes(api, models):
     assert api("GET", "/modelforge/model-preview?kind=loras&file=anime/ink.safetensors") == (200, b"\x89PNG fake")
     assert api("GET", "/modelforge/model-preview?kind=loras&file=plain.safetensors")[0] == 404
     assert api("GET", "/modelforge/model-browser?kind=nope")[0] == 400
+    assert [entry["file"] for entry in api("GET", "/modelforge/model-browser?kind=loras&file=plain.safetensors")[1]["files"]] == ["plain.safetensors"] # One card.
 
 
 INK_PAGE = {

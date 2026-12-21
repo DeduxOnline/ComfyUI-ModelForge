@@ -4,7 +4,7 @@ import { addStyleOnce, asking, element, openLink, safeURL } from "./dom.js";
 import { shouldBlur, videoPreview } from "./media.js";
 import { dateText, statsChips } from "./civitai_meta.js";
 import { applySettings, settingsOf } from "./apply_settings.js";
-import { toast } from "./comfy.js";
+import { request, toast } from "./comfy.js";
 
 // "Model info" in the node menu, for every node with a model file picked in a list (Load Checkpoint, Load Diffusion Model, Load LoRA, Load VAE,
 // Load CLIP and the ModelForge loaders): a dialog like rgthree's LoRA info, with the file's sha256, what Civitai knows about it, and your own notes.
@@ -71,11 +71,7 @@ async function openModelInfo(kind, file) {
   }
   document.addEventListener("keydown", onKey);
   document.body.append(back);
-  const load = async (refresh) => {
-    const response = await api.fetchApi(`/modelforge/model-info?kind=${encodeURIComponent(kind)}&file=${encodeURIComponent(file)}${refresh ? "&refresh=1" : ""}`);
-    if (!response.ok) throw new Error(await response.text());
-    return response.json();
-  };
+  const load = (refresh) => request(`/modelforge/model-info?kind=${encodeURIComponent(kind)}&file=${encodeURIComponent(file)}${refresh ? "&refresh=1" : ""}`);
   try {
     render(panel, await load(false), close, load);
   } catch (error) {

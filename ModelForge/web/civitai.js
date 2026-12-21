@@ -2,6 +2,7 @@ import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
 import { addStyleOnce, askConfirm, asking, askText, background, element, openLink } from "./dom.js";
 import { blurSwitch, civitaiMedia } from "./media.js";
+import { request } from "./comfy.js";
 
 // "Find on Civitai" in the LoRA, Checkpoint and Diffusion Model Browsers (the Create of their files): search Civitai, pick a version, download it
 // into a model folder. The server
@@ -35,12 +36,6 @@ const STYLE = `
 const addStyle = () => addStyleOnce("dfcv-style", STYLE);
 const megabytes = (bytes) => `${(bytes / 1024 ** 2).toFixed(bytes < 10 * 1024 ** 2 ? 1 : 0)} MB`;
 
-async function call(path, options) {
-  const response = await api.fetchApi(path, options);
-  if (!response.ok) throw new Error(await response.text());
-  return response.json();
-}
-
 // The server's downloads go on with this window closed, so they are watched here and not in the window: while one runs the server is asked every
 // 700 ms, and one that finishes is told to the watchers (this window, the open model browser) and put in the nodes' lists.
 const watchers = new Set(); // watcher(jobs, finished)
@@ -53,7 +48,7 @@ async function pollDownloads() {
   const poll = ++polls;
   clearTimeout(timer);
   let jobs = null;
-  try { jobs = (await call("/modelforge/civitai/downloads")).jobs; } catch { /* Asked again below. */ }
+  try { jobs = (await request("/modelforge/civitai/downloads")).jobs; } catch { /* Asked again below. */ }
   if (poll !== polls) return; // Asked again meanwhile: that answer is newer.
   if (jobs) {
     const finished = jobs.filter((job) => job.status === "done" && running.has(job.id));
@@ -64,13 +59,12 @@ async function pollDownloads() {
   if (running.size) timer = setTimeout(() => background(pollDownloads()), 700);
 }
 
-// kind: the model kind; folders: the existing folders, offered for "Save to"; base: the connected model's base model, to search for it first.
+// kind: the model kind; folders: the existing folders, offered for "Save to".
 // title / plural / icon: what the dialog calls the models ("LoRA", "LoRAs", 🎴); hint: a line about what to pick (diffusion models).
-export async function openCivitaiSearch({ kind = "loras", title = "LoRA", plural = "LoRAs", icon = "🎴", hint = "", folders = [], base = "" } = {}) {
+export async function openCivitaiSearch({ kind = "loras", title = "LoRA", plural = "LoRAs", icon = "🎴", hint = "", folders = [] } = {}) {
   addStyle();
   const query = element("input", { class: "query", placeholder: `Search ${plural} on Civitai…` });
   const baseSelect = element("select", { title: "Base model" }, element("option", { value: "" }, "All base models"), ...BASES.map((name) => element("option", { value: name }, name)));
-  baseSelect.value = BASES.includes(base) ? base : "";
   const sort = element("select", { title: "Order" }, ...SORTS.map((name) => element("option", { value: name }, name)));
   const nsfw = element("input", { type: "checkbox" });
   const folderList = element("datalist", { id: "dfcv-folders" }, ...folders.map((folder) => element("option", { value: folder })));
@@ -96,7 +90,7 @@ export async function openCivitaiSearch({ kind = "loras", title = "LoRA", plural
 
   async function showKey() {
     try {
-      const key = await call("/modelforge/civitai/key");
+      const key = await request("/modelforge/civitai/key");
       keyButton.textContent = key.set ? "🔑 API key ✓" : "🔑 API key";
       keyButton.dataset.source = key.source ?? "";
     } catch { /* The search still works without it. */ }
@@ -107,7 +101,7 @@ export async function openCivitaiSearch({ kind = "loras", title = "LoRA", plural
     if (key === null) return;
     if (!key.trim() && !(keyButton.dataset.source && await askConfirm("Remove the saved Civitai API key?"))) return;
     try {
-      const result = await call("/modelforge/civitai/key", { method: "POST", body: JSON.stringify({ key: key.trim() }) });
+      const result = await request("/modelforge/civitai/key", { method: "POST", body: JSON.stringify({ key: key.trim() }) });
       say(result.set ? "API key saved." : "API key removed.");
     } catch (error) { say(error.message); }
     await showKey();
@@ -147,7 +141,6 @@ export async function openCivitaiSearch({ kind = "loras", title = "LoRA", plural
           state,
           element("div", { class: "buttons" }, download, element("button", { onclick: () => openLink(item.url + (version ? `?modelVersionId=${version.id}` : "")) }, "Civitai ↗"))));
     };
-    box.redraw = draw;
     draw();
     return box;
   }
@@ -161,7 +154,7 @@ export async function openCivitaiSearch({ kind = "loras", title = "LoRA", plural
     const params = new URLSearchParams({ kind, query: query.value.trim(), base: baseSelect.value, sort: sort.value, nsfw: nsfw.checked ? "1" : "0" });
     if (more && next) params.set("cursor", next);
     try {
-      const result = await call(`/modelforge/civitai/search?${params}`);
+      const result = await request(`/modelforge/civitai/search?${params}`);
       if (run !== searchRun) return; // A newer search was started meanwhile.
       items = more ? [...items, ...result.items] : result.items;
       next = result.next;
@@ -173,7 +166,7 @@ export async function openCivitaiSearch({ kind = "loras", title = "LoRA", plural
   }
   async function start(item, version) {
     try {
-      const job = await call("/modelforge/civitai/download", { method: "POST", body: JSON.stringify({ kind, version_id: version.id, folder: folder.value.trim() }) });
+      const job = await request("/modelforge/civitai/download", { method: "POST", body: JSON.stringify({ kind, version_id: version.id, folder: folder.value.trim() }) });
       running.add(job.id); // Told as finished also when it is done before the first answer.
       say(`Downloading ${job.file}…`);
       await pollDownloads();

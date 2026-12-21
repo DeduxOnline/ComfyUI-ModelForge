@@ -2,6 +2,7 @@ import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
 import { MODEL_FILE, openModelInfo } from "./model_info.js";
 import { openCivitaiSearch, watchDownloads } from "./civitai.js";
+import { request } from "./comfy.js";
 import { dragSource, dropTarget, pickFolder } from "./move_dialog.js";
 import { addStyleOnce, askConfirm, asking, askText, background, element, openLink } from "./dom.js";
 import { blurSwitch, civitaiMedia } from "./media.js";
@@ -114,18 +115,16 @@ function versionNote(entry, others) {
   return older.length ? `⧉ A newer version of ${names(older)}` : `⧉ Another version of ${names(others)}`;
 }
 
-async function fetchList(kind) {
-  const response = await api.fetchApi(`/modelforge/model-browser?kind=${kind}`);
-  if (!response.ok) throw new Error(await response.text());
-  return (await response.json()).files;
+// The cards' data of a kind; file: of that file only.
+async function fetchList(kind, file = "") {
+  const only = file ? `&file=${encodeURIComponent(file)}` : "";
+  return (await request(`/modelforge/model-browser?kind=${kind}${only}`)).files;
 }
 // Hash + Civitai lookup of one file (the Model info route), then its card data again from the list. refresh: ask Civitai again about a file it
 // already answered for. note: why nothing was updated.
 async function lookUp(kind, file, refresh = false) {
-  const response = await api.fetchApi(`/modelforge/model-info?kind=${kind}&file=${encodeURIComponent(file)}${refresh ? "&refresh=1" : ""}`);
-  if (!response.ok) throw new Error(await response.text());
-  const { not_refreshed: note } = await response.json();
-  return { entry: (await fetchList(kind)).find((entry) => entry.file === file), note };
+  const { not_refreshed: note } = await request(`/modelforge/model-info?kind=${kind}&file=${encodeURIComponent(file)}${refresh ? "&refresh=1" : ""}`);
+  return { entry: (await fetchList(kind, file))[0], note };
 }
 
 // target: what the buttons do (targetOf for a node's menu).
@@ -261,14 +260,9 @@ async function openBrowser(node, spec, target = targetOf(node, spec)) {
     const missed = failed.length ? ` Not done: ${failed.join("; ")}` : "";
     say(`${verb} ${done} ${done === 1 ? what : spec.plural}.${missed}`, undo);
   };
-  async function call(path, options) {
-    const response = await api.fetchApi(path, options);
-    if (!response.ok) throw new Error(await response.text());
-    return response.json();
-  }
   async function batchFavorite(favorite) {
     const result = await eachPicked(favorite ? "Starring" : "Unstarring", async (file) => {
-      await call("/modelforge/model-favorite", { method: "POST", body: JSON.stringify({ kind, file, favorite }) });
+      await request("/modelforge/model-favorite", { method: "POST", body: JSON.stringify({ kind, file, favorite }) });
       files = files.map((item) => (item.file === file ? { ...item, favorite } : item));
     });
     draw();
@@ -281,7 +275,8 @@ async function openBrowser(node, spec, target = targetOf(node, spec)) {
     const moves = [];
     const result = await eachPicked("Moving", async (file) => {
       if (folderOf(file) === destination) return;
-      const moved = await call("/modelforge/models/rename", { method: "POST", body: JSON.stringify({ kind, file, to: `${destination ? `${destination}/` : ""}${pathParts(file).pop()}` }) });
+      const to = [destination, pathParts(file).pop()].filter(Boolean).join("/");
+      const moved = await request("/modelforge/models/rename", { method: "POST", body: JSON.stringify({ kind, file, to }) });
       moves.push({ from: file, to: moved.to, companions: moved.companions });
       if (target?.model?.value === file) setWidget(node, target.model, moved.to);
       if (selectedFile === file) selectedFile = moved.to;
@@ -295,7 +290,7 @@ async function openBrowser(node, spec, target = targetOf(node, spec)) {
     const failed = [];
     for (const { from, to, companions } of moves) {
       try {
-        const moved = await call("/modelforge/models/rename", { method: "POST", body: JSON.stringify({ kind, file: to, to: from, companions }) });
+        const moved = await request("/modelforge/models/rename", { method: "POST", body: JSON.stringify({ kind, file: to, to: from, companions }) });
         if (target?.model?.value === to) setWidget(node, target.model, moved.to);
         if (selectedFile === to) selectedFile = moved.to;
       } catch (error) { failed.push(`${shortName(to)}: ${error.message}`); }
@@ -308,19 +303,18 @@ async function openBrowser(node, spec, target = targetOf(node, spec)) {
     if (!(await askConfirm(`Delete ${picked.size} ${picked.size === 1 ? what : spec.plural}, with their previews and info? ${deleteNote(entries)}`))) return;
     const undo = [], group = `${Date.now()}-${picked.size}`; // The trash keeps the whole batch together, however big.
     const result = await eachPicked("Deleting", async (file) => {
-      const deleted = await call(`/modelforge/models/file?kind=${kind}&file=${encodeURIComponent(file)}&batch=${group}`, { method: "DELETE" });
+      const deleted = await request(`/modelforge/models/file?kind=${kind}&file=${encodeURIComponent(file)}&batch=${group}`, { method: "DELETE" });
       if (deleted.undo) undo.push(deleted.undo);
     });
     picked.clear();
     await reload();
-    report("Deleted", result);
-    if (undo.length) say(message.textContent, () => restore(undo));
+    report("Deleted", result, undo.length ? () => restore(undo) : null); // null: nothing of this batch can be undone, nor an earlier change.
   }
   // Undo deletes: the models come back where they were, with their previews and info (from the trash next to the model folder).
   async function restore(ids) {
     const failed = [];
     for (const id of ids) {
-      try { await call("/modelforge/models/restore", { method: "POST", body: JSON.stringify({ kind, id }) }); } catch (error) { failed.push(error.message); }
+      try { await request("/modelforge/models/restore", { method: "POST", body: JSON.stringify({ kind, id }) }); } catch (error) { failed.push(error.message); }
     }
     await reload();
     const back = ids.length - failed.length;
@@ -379,12 +373,25 @@ async function openBrowser(node, spec, target = targetOf(node, spec)) {
   // ⧉ Duplicates: the same file (the same sha256, known once looked up) under other names, or other versions of one Civitai model for the same base
   // model; the toolbar button shows only them, side by side.
   let onlyDupes = false;
-  const versionsOf = (entry) => (entry.model_id ? files.filter((other) => other.model_id === entry.model_id && other.base_model === entry.base_model && other.version_id !== entry.version_id) : []);
+  // Who is whose copy or version, worked out once per draw (draw() calls indexFiles first): asked for each card, a scan of every file was N² a draw.
+  let bySha = new Map(), byModel = new Map(), versionIds = new Set();
+  const modelKey = (entry) => `${entry.model_id} ${entry.base_model}`;
+  function indexFiles() {
+    const add = (map, key, entry) => map.set(key, [...(map.get(key) ?? []), entry]);
+    bySha = new Map();
+    byModel = new Map();
+    versionIds = new Set(files.map((entry) => entry.version_id));
+    for (const entry of files) {
+      if (entry.sha256) add(bySha, entry.sha256, entry);
+      if (entry.model_id) add(byModel, modelKey(entry), entry);
+    }
+  }
+  const versionsOf = (entry) => (entry.model_id ? (byModel.get(modelKey(entry)) ?? []).filter((other) => other.version_id !== entry.version_id) : []);
   const hasTwin = (entry) => copiesOf(entry).length > 0 || versionsOf(entry).length > 0;
-  const twinGroup = (entry) => (versionsOf(entry).length ? `${entry.model_id} ${entry.base_model}` : entry.sha256);
+  const twinGroup = (entry) => (versionsOf(entry).length ? modelKey(entry) : entry.sha256);
   // Copies and versions next to each other, the newest version first.
   const byTwins = (order) => (a, b) => twinGroup(a).localeCompare(twinGroup(b)) || (b.published || "").localeCompare(a.published || "") || order(a, b);
-  const copiesOf = (entry) => (entry.sha256 ? files.filter((other) => other !== entry && other.sha256 === entry.sha256) : []);
+  const copiesOf = (entry) => (entry.sha256 ? (bySha.get(entry.sha256) ?? []).filter((other) => other !== entry) : []);
   const dupesButton = element("button", { class: "only-dupes", title: `Show only the ${spec.plural} that are the same file as another, or an older or newer version of one (known once looked up: Look up all)`, onclick: () => {
     onlyDupes = !onlyDupes;
     draw();
@@ -396,7 +403,7 @@ async function openBrowser(node, spec, target = targetOf(node, spec)) {
   // 🆕 Updates: only the ones with a newer version on Civitai (known once looked up) that isn't here yet (then it is ⧉); ⬇ in a card's menu downloads
   // it next to the old one.
   let onlyUpdates = false;
-  const hasUpdate = (entry) => !!entry.newer && !files.some((other) => other.version_id === entry.newer.id);
+  const hasUpdate = (entry) => !!entry.newer && !versionIds.has(entry.newer.id);
   const updatesButton = element("button", { class: "only-updates", title: `Show only the ${spec.plural} with a newer version on Civitai (known once looked up)`, onclick: () => {
     onlyUpdates = !onlyUpdates;
     draw();
@@ -405,7 +412,7 @@ async function openBrowser(node, spec, target = targetOf(node, spec)) {
   async function downloadNewer(entry) {
     let job;
     try {
-      job = await call("/modelforge/civitai/download", { method: "POST", body: JSON.stringify({ kind, version_id: entry.newer.id, folder: folderOf(entry.file) }) });
+      job = await request("/modelforge/civitai/download", { method: "POST", body: JSON.stringify({ kind, version_id: entry.newer.id, folder: folderOf(entry.file) }) });
     } catch (error) {
       return say(error.message);
     }
@@ -413,7 +420,7 @@ async function openBrowser(node, spec, target = targetOf(node, spec)) {
     while (job.status === "downloading") {
       say(`Downloading ${entry.newer.name} of ${entry.name || shortName(entry.file)}${job.total ? `: ${Math.floor((100 * job.done) / job.total)}%` : "…"}`);
       await new Promise((resolve) => setTimeout(resolve, 700));
-      try { job = (await call("/modelforge/civitai/downloads")).jobs.find((item) => item.id === job.id) ?? { ...job, status: "failed", error: "the download is gone" }; } catch { /* Asked again. */ }
+      try { job = (await request("/modelforge/civitai/downloads")).jobs.find((item) => item.id === job.id) ?? { ...job, status: "failed", error: "the download is gone" }; } catch { /* Asked again. */ }
     }
     if (job.status !== "done") return say(`${entry.newer.name}: ${job.error || job.status}.`);
     await reload();
@@ -480,7 +487,7 @@ async function openBrowser(node, spec, target = targetOf(node, spec)) {
         if (document.querySelector(".dfmi-back")) return;
         clearInterval(watch);
         if (!back.isConnected) return;
-        replaceEntry((await fetchList(kind)).find((item) => item.file === entry.file));
+        replaceEntry((await fetchList(kind, entry.file))[0]);
         draw();
       }, 300);
     } }, "🛈 Info");
@@ -620,6 +627,7 @@ async function openBrowser(node, spec, target = targetOf(node, spec)) {
     })()));
   }
   function draw() {
+    indexFiles();
     const bases = [...new Set(files.map((entry) => entry.base_model).filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })); // SD 1.5 before SDXL 1.0, Flux.1 D before Flux.1 S.
     const chosen = base.value;
     base.replaceChildren(element("option", { value: "" }, "All base models"),
@@ -645,10 +653,10 @@ async function openBrowser(node, spec, target = targetOf(node, spec)) {
     const dupes = files.filter(hasTwin).length;
     dupesButton.textContent = dupes ? `⧉ Duplicates (${dupes})` : "⧉ Duplicates";
     dupesButton.classList.toggle("on", onlyDupes);
-    const updates = files.filter(hasUpdate).length;
-    if (!updates) onlyUpdates = false;
-    updatesButton.hidden = !updates;
-    updatesButton.textContent = `🆕 Updates (${updates})`;
+    const updateCount = files.filter(hasUpdate).length;
+    if (!updateCount) onlyUpdates = false;
+    updatesButton.hidden = !updateCount;
+    updatesButton.textContent = `🆕 Updates (${updateCount})`;
     updatesButton.classList.toggle("on", onlyUpdates);
     const shown = files.filter(matches).sort(onlyDupes ? byTwins(order) : order);
     cardsByFile = new Map();

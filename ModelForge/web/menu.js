@@ -16,11 +16,6 @@ export function closeMenu() {
 }
 // pointerdown too: the canvas cancels mousedown, and a row menu in a node must close on a click on it.
 for (const type of ["mousedown", "pointerdown"]) document.addEventListener(type, (event) => { if (menu && !menu.contains(event.target)) closeMenu(); }, true);
-let lastPoint = { clientX: 200, clientY: 200 };
-document.addEventListener("pointerdown", (event) => { lastPoint = { clientX: event.clientX, clientY: event.clientY }; }, true);
-// The menu where the user last clicked: from an entry of ComfyUI's own node menu, whose callback gets no event in Nodes 2.0, and which can't
-// hold a submenu in a submenu there.
-export const showMenuAtPointer = (items) => setTimeout(() => showMenu(lastPoint, items)); // After ComfyUI's menu has closed.
 
 // The menu at a point (a mouse event's, or {clientX, clientY}), kept on the screen.
 export function showMenu(point, items) {
@@ -54,14 +49,6 @@ export function withMenu(target, items) {
   });
   return target;
 }
-// The ⋯ button: the same menu, under the button (for the keyboard, touch screens, and who doesn't know the right-click).
-export function menuButton(items, title = "More (or right-click)") {
-  return element("button", { class: "more", title, onclick: (event) => {
-    event.stopPropagation();
-    const box = event.currentTarget.getBoundingClientRect();
-    showMenu({ clientX: box.left, clientY: box.bottom }, items());
-  } }, "⋯");
-}
 // The menu of an element opened from the keyboard (the menu key, or Shift+F10), at the element.
 export function menuAt(target, items) {
   const box = target.getBoundingClientRect();
@@ -76,15 +63,6 @@ export function slashToSearch(event, search) {
   search.focus();
   search.select();
   return true;
-}
-// ↑ ↓ through rows: the next or previous one after the one marked .cursor (the first or last when none is), marked and scrolled to.
-export function moveCursor(rows, step) {
-  if (!rows.length) return null;
-  const at = rows.findIndex((row) => row.classList.contains("cursor"));
-  const next = rows[at < 0 ? (step > 0 ? 0 : rows.length - 1) : Math.max(0, Math.min(rows.length - 1, at + step))];
-  rows.forEach((row) => row.classList.toggle("cursor", row === next));
-  next.scrollIntoView({ block: "nearest" });
-  return next;
 }
 
 // ? in a window: its keys, in a small window over it; any key or click closes it (before the window sees the key).

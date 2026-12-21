@@ -154,6 +154,9 @@ def model_path(kind, name):
         return None
 # Windows device names (con, nul, com1...), with any extension: a file by that name is the device itself, not a file.
 WINDOWS_DEVICE = re.compile(r"(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\..*)?", re.IGNORECASE | re.DOTALL)
+# Whether what an info file says is about the file as it is now (looked up since its last change).
+def fresh(info, stat):
+    return info.get("size") == stat.st_size and info.get("mtime") == stat.st_mtime
 def stored_info(kind, name):
     if kind not in KINDS:
         raise web.HTTPBadRequest(text=f"Model info: unknown kind {kind}.")
@@ -162,7 +165,7 @@ def stored_info(kind, name):
         raise web.HTTPNotFound(text=f"Model info: {name} is not in the {kind} folders.")
     stat = os.stat(path)
     info = read_info(kind, name)
-    if info.get("size") != stat.st_size or info.get("mtime") != stat.st_mtime:
+    if not fresh(info, stat):
         info = {"user": info.get("user", {}), "favorite": info.get("favorite") is True, "size": stat.st_size, "mtime": stat.st_mtime}
     return path, info
 # Civitai asked again: what to keep, and why nothing was updated (or None). Offline, or a file Civitai took down, keeps what was known.
@@ -227,13 +230,13 @@ def preview_level(info, preview):
 def browser_entry(kind, name, path, folder_files):
     stat = os.stat(path)
     info = read_info(kind, name)
-    fresh = info.get("size") == stat.st_size and info.get("mtime") == stat.st_mtime
-    civitai = (info.get("civitai") or {}) if fresh else {}
+    current = fresh(info, stat)
+    civitai = (info.get("civitai") or {}) if current else {}
     user = info.get("user") or {}
     preview = local_preview(path, folder_files)
     return {
         "file": name,
-        "sha256": (info.get("sha256") or "") if fresh else "", # Known once looked up: the browsers find duplicates by it.
+        "sha256": (info.get("sha256") or "") if current else "", # Known once looked up: the browsers find duplicates by it.
         "favorite": info.get("favorite") is True, # ★ in the browsers: kept whatever the file's state, like your notes.
         "size": stat.st_size,
         "mtime": stat.st_mtime,
@@ -280,14 +283,16 @@ def newer_version(civitai):
     if newest is mine or newest.get("published", "") <= mine.get("published", ""):
         return None
     return {"id": newest["id"], "name": newest.get("name", ""), "url": f"https://civitai.com/models/{civitai.get('model_id')}?modelVersionId={newest['id']}"}
-def model_list(kind):
+def model_list(kind, only=""): # only: that file's entry alone (a card after its lookup), without reading every info file.
     if kind not in KINDS:
         raise web.HTTPBadRequest(text=f"Model browser: unknown kind {kind}.")
     entries, listings, undoable = [], {}, {}
     roots = [os.path.abspath(root) for root in folder_paths.get_folder_paths(kind)]
     for name in folder_paths.get_filename_list(kind):
-        path = folder_paths.get_full_path(kind, name)
-        if not path or not os.path.isfile(path):
+        if only and name != only:
+            continue
+        path = folder_paths.get_full_path(kind, name) # A file, or None.
+        if not path:
             continue
         folder = os.path.dirname(path)
         if folder not in listings: # One directory listing per folder instead of a check per preview name.
@@ -298,13 +303,10 @@ def model_list(kind):
     return {"kind": kind, "files": entries}
 # The base model for KSampler's Auto preset: what Model info already knows about each file (nothing is hashed or asked here).
 def cached_base(kind, name):
-    path = model_path(kind, name) if kind in KINDS else None
-    if not path:
+    try:
+        return (stored_info(kind, name)[1].get("civitai") or {}).get("base_model") # Nothing for a file changed since its lookup.
+    except web.HTTPException: # Not a model file.
         return None
-    info, stat = read_info(kind, name), os.stat(path)
-    if info.get("size") != stat.st_size or info.get("mtime") != stat.st_mtime:
-        return None
-    return (info.get("civitai") or {}).get("base_model")
 def register_routes():
     routes = get_routes()
     if routes is None: # Loaded outside the ComfyUI server (tests): no routes.
@@ -316,7 +318,7 @@ def register_routes():
     @routes.get("/modelforge/model-browser")
     async def get_model_list(request):
         kind = request.rel_url.query.get("kind", "")
-        return web.json_response(await in_thread(model_list, kind))
+        return web.json_response(await in_thread(model_list, kind, request.rel_url.query.get("file", "")))
     @routes.get("/modelforge/model-preview")
     async def get_model_preview(request):
         query = request.rel_url.query

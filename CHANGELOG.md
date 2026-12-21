@@ -58,6 +58,8 @@ nodes and features, a patch for fixes. Each version is a [release on GitHub](htt
   with published releases (from the first one on) open with every value; the README names every node, input and output, and its links and pictures work; code that is never
   allowed (HTML built from text, eval, unsafe yaml, a shell, pickle).
 ### Changed
+- Model browsers: a card's Civitai lookup no longer reads the whole list again (Look up all of many models was slow), the duplicates and versions
+  are worked out once per redraw, and a Civitai search reads your files while Civitai answers. Code left from the nodes is gone.
 - The pack is named **ModelForge** (repository ComfyUI-ModelForge, registry name comfyui-modelforge): its routes are under `/modelforge/`, its
   settings are ModelForge's (Blur NSFW starts on again). Saved Model info and the Civitai key stay where they were, in `ComfyUI/user/DiceForge`.
 - Danbooru Tag Enhancer is deprecated for now: the node library and search hide it, and a workflow that has one keeps working.

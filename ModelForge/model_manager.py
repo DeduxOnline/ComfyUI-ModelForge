@@ -179,7 +179,8 @@ def new_trash(root, source):
 kept_deletes = {}
 def empty_trash(trash, kept=0):
     try:
-        entries = sorted(name for name in os.listdir(trash) if TRASH_ID.fullmatch(name) and not os.path.exists(os.path.join(trash, name, KEEP_MARK)))
+        entries = sorted(name for name in os.listdir(trash) if TRASH_ID.fullmatch(name)
+                         and (name in kept_deletes or not os.path.exists(os.path.join(trash, name, KEEP_MARK)))) # A kept delete has no mark: no check per delete.
     except OSError:
         return
     def batch_of(name):
@@ -346,8 +347,7 @@ async def search(kind, query="", base="", sort="", nsfw=False, cursor=""):
     params = [("limit", "24"), ("sort", sort if sort in SORTS else SORTS[0]), ("nsfw", "true" if nsfw else "false")]
     params += [("types", civitai_type) for civitai_type in civitai_types(kind)]
     params += [(key, value[:200]) for key, value in (("query", query.strip()), ("baseModels", base.strip()), ("cursor", cursor)) if value]
-    data = await civitai_json("/models", params)
-    index = await in_thread(local_index, kind)
+    data, index = await asyncio.gather(civitai_json("/models", params), in_thread(local_index, kind)) # The files are read while Civitai answers.
     items = [search_item(item, index) for item in data.get("items") or [] if isinstance(item, dict)]
     metadata = data.get("metadata") if isinstance(data.get("metadata"), dict) else {}
     return {"items": items, "next": metadata.get("nextCursor")}
@@ -416,8 +416,7 @@ async def check_updates():
 def public(job):
     return {key: value for key, value in job.items() if key != "path"}
 def safe_file_name(name):
-    name = FORBIDDEN.sub("_", os.path.basename(str(name).replace("\\", "/"))).strip().strip(".").strip() or "model.safetensors"
-    return name
+    return FORBIDDEN.sub("_", os.path.basename(str(name).replace("\\", "/"))).strip().strip(".").strip() or "model.safetensors"
 # Where downloads go: the model folder named like the kind (models/diffusion_models, not the older models/unet ComfyUI lists first), else the first.
 def download_root(kind):
     roots = [os.path.abspath(root) for root in folder_paths.get_folder_paths(kind)]

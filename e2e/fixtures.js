@@ -34,16 +34,6 @@ const MODELS = {
   "text_encoders/t5xxl_fp16.safetensors": { content: "t5xxl" },
   "vae/sdxl_vae.safetensors": { content: "sdxl vae" },
 };
-const WILDCARDS = {
-  "color.txt": "# colors\nred\nblue\ngreen\nwhite\n",
-  "hair/style.txt": "bob cut\nlong hair\n",
-  "hair/color.txt": "blonde hair\n",
-  "цвет.txt": "красный\nсиний\n", // A name in another script: the autocomplete and the node must both know it.
-  "weighted.txt": "9::common\n1::rare\n0::never\n",
-  "outfit/male.txt": "suit\ntuxedo\n",
-  "outfit/female.txt": "dress\nskirt\n",
-  "pack.yaml": "characters:\n  alice:\n    outfit: [blue dress, white apron]\n  bob:\n    outfit: [jeans]\n",
-};
 const sha256 = (text) => crypto.createHash("sha256").update(text).digest("hex");
 const CIVITAI = Object.fromEntries(Object.values(MODELS).filter((model) => model.civitai).map(({ content, civitai }, index) => [sha256(content), {
   id: 100 + index, modelId: 10 + index, name: civitai.version, baseModel: civitai.base, trainedWords: civitai.words,
@@ -93,52 +83,4 @@ const CIVITAI_PAGES = {
 };
 for (const model of CIVITAI_MODELS) CIVITAI_PAGES[model.id] ??= model; // The models of the search have a page too (for downloads).
 
-// The Danbooru tag list the stand-in serves for the tag autocomplete (tagcomplete's format: tag,type,count,aliases).
-const TAGS = 'long_hair,0,5000000,"longhair"\nlong_sleeves,0,1500000,\nhatsune_miku,4,90000,miku\nsmile,0,4000000,\n1girl,0,6000000,\n';
-
-// Danbooru posts the stand-in answers random-post searches with (/posts/random.json) and by id (/posts/<id>.json), for the Danbooru Tag Enhancer.
-const DANBOORU_POSTS = [
-  { id: 101, rating: "g", score: 50, preview_file_url: `http://127.0.0.1:${CIVITAI_PORT}/image/danbooru/101.png`, tag_string_general: "1girl smile twintails", tag_string_character: "hatsune_miku", tag_string_copyright: "vocaloid", tag_string_artist: "e2e", tag_string_meta: "highres" },
-  { id: 102, rating: "e", score: 40, preview_file_url: `http://127.0.0.1:${CIVITAI_PORT}/image/danbooru/102.png`, tag_string_general: "1girl nude", tag_string_character: "hatsune_miku", tag_string_copyright: "vocaloid", tag_string_artist: "e2e", tag_string_meta: "" },
-  // A post whose picture doesn't load (the node shows a link instead). Never found by a search for hatsune_miku: 101 comes first.
-  { id: 103, rating: "g", score: 30, preview_file_url: "http://127.0.0.1:9/broken.png", tag_string_general: "1girl smile", tag_string_character: "hatsune_miku",
-    tag_string_copyright: "vocaloid", tag_string_artist: "e2e", tag_string_meta: "" },
-];
-
-// e621 posts the stand-in answers searches (/posts.json, order:random) and ids (/posts/<id>.json) with.
-const E621_POSTS = [
-  { id: 201, rating: "s", score: { total: 10 }, preview: { url: `http://127.0.0.1:${CIVITAI_PORT}/image/e621/201.png` },
-    tags: { general: ["solo", "anthro", "grin"], species: ["fox", "canine"], character: [], copyright: [], artist: ["e2e"], meta: ["hi_res"] } },
-  { id: 202, rating: "e", score: { total: 5 }, preview: { url: null },
-    tags: { general: ["duo", "anthro", "nude"], species: ["fox"], character: [], copyright: [], artist: ["e2e"], meta: [] } },
-];
-
-// Safebooru posts the stand-in answers its API with (index.php?page=dapi: the count of a search in XML, a post at a place, or by id).
-const SAFEBOORU_POSTS = [
-  { id: 301, rating: "safe", score: 7, directory: "301", image: "picture.png", hash: "picture", tags: "1girl hatsune_miku smile twintails" },
-];
-
-// A zip of the given files (name: text or Buffer), stored without compression: enough for the tests' card packs.
-function zip(files) {
-  const zlib = require("zlib");
-  const locals = [], centrals = [];
-  let offset = 0;
-  for (const [name, content] of Object.entries(files)) {
-    const data = Buffer.isBuffer(content) ? content : Buffer.from(content), path = Buffer.from(name), crc = zlib.crc32(data);
-    const local = Buffer.alloc(30);
-    local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(20, 4); local.writeUInt32LE(crc, 14); local.writeUInt32LE(data.length, 18);
-    local.writeUInt32LE(data.length, 22); local.writeUInt16LE(path.length, 26);
-    const central = Buffer.alloc(46);
-    central.writeUInt32LE(0x02014b50, 0); central.writeUInt16LE(20, 4); central.writeUInt16LE(20, 6); central.writeUInt32LE(crc, 16);
-    central.writeUInt32LE(data.length, 20); central.writeUInt32LE(data.length, 24); central.writeUInt16LE(path.length, 28); central.writeUInt32LE(offset, 42);
-    locals.push(local, path, data);
-    centrals.push(central, path);
-    offset += 30 + path.length + data.length;
-  }
-  const directory = Buffer.concat(centrals), end = Buffer.alloc(22);
-  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(Object.keys(files).length, 8); end.writeUInt16LE(Object.keys(files).length, 10);
-  end.writeUInt32LE(directory.length, 12); end.writeUInt32LE(offset, 16);
-  return Buffer.concat([...locals, directory, end]);
-}
-
-module.exports = { MODELS, WILDCARDS, CIVITAI, CIVITAI_MODELS, CIVITAI_VERSIONS, CIVITAI_PAGES, DOWNLOADS, TAGS, DANBOORU_POSTS, E621_POSTS, SAFEBOORU_POSTS, png, sha256, zip };
+module.exports = { MODELS, CIVITAI, CIVITAI_MODELS, CIVITAI_VERSIONS, CIVITAI_PAGES, DOWNLOADS, png, sha256 };
