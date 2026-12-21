@@ -120,11 +120,13 @@ async function fetchList(kind, file = "") {
   const only = file ? `&file=${encodeURIComponent(file)}` : "";
   return (await request(`/modelforge/model-browser?kind=${kind}${only}`)).files;
 }
-// Hash + Civitai lookup of one file (the Model info route), then its card data again from the list. refresh: ask Civitai again about a file it
-// already answered for. note: why nothing was updated.
+// Hash + Civitai lookup of one file (the Model info route), then its card data again. refresh: ask Civitai again about a file it already answered
+// for. problem: why nothing was learned (Civitai not reached, or nothing new), else null. No time limit: hashing a big file on a slow disk takes
+// minutes, and ComfyUI gives up on an answer after one otherwise.
 async function lookUp(kind, file, refresh = false) {
-  const { not_refreshed: note } = await request(`/modelforge/model-info?kind=${kind}&file=${encodeURIComponent(file)}${refresh ? "&refresh=1" : ""}`);
-  return { entry: (await fetchList(kind, file))[0], note };
+  const { not_refreshed: kept, civitai } = await request(`/modelforge/model-info?kind=${kind}&file=${encodeURIComponent(file)}${refresh ? "&refresh=1" : ""}`, { timeoutMs: null });
+  const unreached = civitai?.error ? `Civitai could not be reached: ${civitai.error}.` : null;
+  return { entry: (await fetchList(kind, file))[0], problem: kept ? `${kept} What was known is kept.` : unreached };
 }
 
 // target: what the buttons do (targetOf for a node's menu).
@@ -472,13 +474,14 @@ async function openBrowser(node, spec, target = targetOf(node, spec)) {
       lookUpButton.disabled = true;
       lookUpButton.textContent = "Looking up…";
       try {
-        const { entry: found, note } = await lookUp(kind, entry.file, entry.checked);
+        const { entry: found, problem } = await lookUp(kind, entry.file, entry.checked);
         replaceEntry(found);
         draw();
-        if (note) say(`${shortName(entry.file)}: ${note} What was known is kept.`);
+        if (problem) say(`${shortName(entry.file)}: ${problem}`);
       } catch (error) {
         say(`${shortName(entry.file)}: ${error.message}`);
         lookUpButton.textContent = "Look up failed";
+        lookUpButton.disabled = false; // Can be tried again.
       }
     } }, entry.checked ? "↻ Civitai" : "🔍 Civitai");
     const info = element("button", { class: "info", onclick: () => {
@@ -672,16 +675,21 @@ async function openBrowser(node, spec, target = targetOf(node, spec)) {
     let stopped = false;
     stopLookUp = () => { stopped = true; };
     lookAll.textContent = "Stop";
-    const queue = files.filter((entry) => !entry.checked).map((entry) => entry.file);
+    const queue = files.filter((entry) => !entry.checked).map((entry) => entry.file), failed = [];
     for (const [index, file] of queue.entries()) {
       if (stopped) break;
       say(`Looking up ${index + 1} of ${queue.length}: ${shortName(file)} (hashing a large file takes a few seconds)…`);
-      try { replaceEntry((await lookUp(kind, file)).entry); } catch (error) { say(`${shortName(file)}: ${error.message}`); }
+      try {
+        const { entry, problem } = await lookUp(kind, file);
+        replaceEntry(entry);
+        if (problem) failed.push(`${shortName(file)}: ${problem}`);
+      } catch (error) { failed.push(`${shortName(file)}: ${error.message}`); }
       if (back.isConnected) draw(), (lookAll.textContent = "Stop");
     }
     stopLookUp = null;
     if (back.isConnected) {
-      say(stopped ? "Stopped." : "Done.");
+      const notDone = failed.length ? ` ${failed.length} not looked up: ${failed.slice(0, 3).join(" ")}${failed.length > 3 ? " …" : ""}` : "";
+      say(`${stopped ? "Stopped." : "Done."}${notDone}`);
       draw();
     }
   });

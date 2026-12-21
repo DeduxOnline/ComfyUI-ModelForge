@@ -111,6 +111,11 @@ nodes and features, a patch for fixes. Each version is a [release on GitHub](htt
 
 ### Fixed
 
+- A lookup on Civitai or a download again removed the NSFW level of a downloaded preview (it showed unblurred), and a model renamed while it was
+  being looked up got its result under the old name.
+- A lookup that couldn't reach Civitai said nothing, and Look up all said "Done."; now the card and the end of Look up all name them.
+- Looking up a big model on a slow disk failed with "Fetch timeout" after a minute.
+- On Windows, a model moved into a folder typed in other letter case (style for Style) got a name ComfyUI doesn't list ("Value not in list").
 - On a newer ComfyUI frontend the confirm and text dialogs (deleting or renaming a model) opened hidden under the model browser, so
   nothing seemed to happen.
 - Deleting more than 10 models at once lost all but the last 10 for good: a batch is now kept as a whole until ComfyUI restarts.

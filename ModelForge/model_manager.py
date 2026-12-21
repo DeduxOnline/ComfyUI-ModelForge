@@ -14,8 +14,8 @@ import folder_paths
 from aiohttp import web
 from .files import remove_empty_folders, root_in, trash_possible
 from .http_read import read_text, read_up_to
-from .model_info import (INFO_CHANGES, PREVIEW_ENDINGS, WINDOWS_DEVICE, civitai_details, civitai_summary, info_file, local_preview, model_path,
-                         newer_version, read_info, stored_info, thumbnail, update_info, write_info)
+from .model_info import (PREVIEW_ENDINGS, WINDOWS_DEVICE, civitai_details, civitai_summary, change_info, info_file, local_preview, model_path,
+                         newer_version, read_info, stored_info, thumbnail, update_info)
 from .routes import get_routes, in_thread, json_body
 # Managing the model files of the LoRA, Checkpoint and Diffusion Model Browsers (web/model_browser.js, web/civitai.js): Create is finding a model on
 # Civitai and downloading it (with its Civitai data and a preview, so the browser shows it at once), Read is the browser and Model info, Update is
@@ -121,6 +121,14 @@ def move_all(moves):
 # A name as ComfyUI's model lists have it (\ on Windows): a loader set to the other form fails with "Value not in list".
 def listed_name(name):
     return name.replace("/", os.sep)
+# A name with each folder's letter case as it is on the disk: on Windows "style/ink" goes into an existing Style, which ComfyUI lists as Style\ink.
+def on_disk(root, name):
+    parts, folder = [], root
+    for part in name.split("/"):
+        part = next((entry for entry in os.listdir(folder) if os.path.normcase(entry) == os.path.normcase(part)), part)
+        parts.append(part)
+        folder = os.path.join(folder, part)
+    return "/".join(parts)
 # Update: a new name (the extension stays; "a/b" moves it to the folder a), in the same model folder. The previews, the other info files and the
 # Model info entry (notes, Civitai data, hash) go with it; the answer names the files that did, and an undo sends that back (moved).
 def rename_model(kind, name, to, moved=None):
@@ -151,7 +159,7 @@ def rename_model(kind, name, to, moved=None):
     move_all(moves)
     remove_empty_folders(os.path.dirname(path), root)
     drop_list_cache()
-    return {"renamed": name, "to": listed_name(new_name), "companions": [ending for ending, _companion in along]}
+    return {"renamed": name, "to": listed_name(on_disk(root, new_name)), "companions": [ending for ending, _companion in along]}
 # Deleted models wait in a trash folder next to their model folder (models/.modelforge_trash for models/loras: on the same drive, so moving a
 # model there takes no time and no space), so a delete can be undone. The last TRASH_KEPT deletes are kept (a batch of many models counts as
 # one), and none after ComfyUI restarts: a delete frees the space by then. A model whose folder is on another drive than the trash, or whose trash can't be made, is deleted at once, without undo.
@@ -519,10 +527,7 @@ def keep_download(job, part, sha256, civitai):
         raise DownloadError(f"{job['file']} appeared meanwhile: the download was not saved over it.")
     os.replace(part, job["path"])
     stat = os.stat(job["path"])
-    with INFO_CHANGES:
-        old = read_info(job["kind"], job["file"])
-        write_info(job["kind"], job["file"], {"user": old.get("user", {}), "favorite": old.get("favorite") is True, "size": stat.st_size, "mtime": stat.st_mtime,
-                                              "sha256": sha256, "civitai": civitai})
+    change_info(job["kind"], job["file"], lambda info: info.update(size=stat.st_size, mtime=stat.st_mtime, sha256=sha256, civitai=civitai))
     return stat
 # The tags, stats and versions of the downloaded model's page (Model info asks again later when this fails).
 async def model_details(model_id):

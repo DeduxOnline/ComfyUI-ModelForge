@@ -11,7 +11,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 import pytest
-from ModelForge import model_manager
+from ModelForge import model_info, model_manager
 from ModelForge.model_info import info_file, read_info, write_info
 
 NEON = b"neon lora weights"
@@ -482,6 +482,33 @@ def test_a_start_without_civitai_keeps_what_was_known(api, models):
     looked_up(models, "a.safetensors", 30, 1)
     assert api("POST", "/modelforge/civitai/updates", {}) == (200, {"checked": 0, "newer": []})
     assert read_info("loras", "a.safetensors")["civitai"]["details_checked"] == 1 # Asked again at the next start.
+
+
+def test_a_folder_typed_in_other_letter_case_gives_the_name_comfyui_lists(api, models):
+    models("loras", "Style/old.safetensors")
+    models("loras", "ink.safetensors")
+    moved = api("POST", "/modelforge/models/rename", {"kind": "loras", "file": "ink.safetensors", "to": "style/ink"})[1]
+    assert moved["to"] in model_manager.folder_paths.get_filename_list("loras") # On Windows Style\ink.safetensors, not style\ink.
+
+
+def test_a_lookup_keeps_what_was_saved_meanwhile_and_skips_a_renamed_file(models):
+    path = models("loras", "x.safetensors")
+    stat = os.stat(path)
+    write_info("loras", "x.safetensors", {"size": stat.st_size, "mtime": stat.st_mtime, "preview": {"nsfwLevel": 16, "size": 3}, "favorite": True})
+    lookup = {"size": stat.st_size, "mtime": stat.st_mtime, "sha256": "abc", "civitai": {"found": False, "checked": 1}, "favorite": False, "user": {}}
+    saved = model_info.store_lookup("loras", "x.safetensors", lookup)
+    assert saved["preview"]["nsfwLevel"] == 16 and saved["favorite"] is True and saved["sha256"] == "abc" # The lookup's own fields only.
+    os.rename(path, path.replace("x.", "y."))
+    model_manager.folder_paths.filename_list_cache.clear()
+    model_info.store_lookup("loras", "x.safetensors", {**lookup, "sha256": "new"})
+    assert read_info("loras", "x.safetensors")["sha256"] == "abc" # Gone meanwhile: nothing written under the old name.
+
+
+def test_downloading_a_model_again_keeps_the_level_of_its_preview(api, models, civitai):
+    write_info("loras", "neon_style.safetensors", {"preview": {"nsfwLevel": 16, "size": 3}})
+    models("loras", "neon_style.preview.png", b"own")
+    assert download(api, 301)["status"] == "done"
+    assert read_info("loras", "neon_style.safetensors")["preview"] == {"nsfwLevel": 16, "size": 3}
 
 
 def test_undoing_a_move_next_to_another_model_of_the_name_takes_the_files_back(api, models):

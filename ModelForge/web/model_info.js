@@ -71,7 +71,8 @@ async function openModelInfo(kind, file) {
   }
   document.addEventListener("keydown", onKey);
   document.body.append(back);
-  const load = (refresh) => request(`/modelforge/model-info?kind=${encodeURIComponent(kind)}&file=${encodeURIComponent(file)}${refresh ? "&refresh=1" : ""}`);
+  // No time limit: hashing a big file on a slow disk takes minutes, and ComfyUI gives up on an answer after one otherwise.
+  const load = (refresh) => request(`/modelforge/model-info?kind=${encodeURIComponent(kind)}&file=${encodeURIComponent(file)}${refresh ? "&refresh=1" : ""}`, { timeoutMs: null });
   try {
     render(panel, await load(false), close, load);
   } catch (error) {

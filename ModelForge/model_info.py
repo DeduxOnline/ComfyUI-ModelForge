@@ -199,20 +199,24 @@ def local_preview_of(kind, name):
 # The changes to an info file go one at a time (the routes run in threads, two at once can change the same file), and a lookup, which takes
 # seconds, keeps what was saved meanwhile: the favorite and your fields as the file has them now.
 INFO_CHANGES = threading.Lock()
-def store_lookup(kind, name, info):
-    with INFO_CHANGES:
-        now = read_info(kind, name)
-        info = {**info, "favorite": now.get("favorite") is True if now else info.get("favorite") is True, "user": now.get("user", info.get("user", {}))}
-        write_info(kind, name, info)
-    return info
-# A model's own fields saved into its info file (the favorite flag, your notes): its name checked against the model folders first.
-def update_info(kind, name, change):
-    if kind not in KINDS or not isinstance(name, str) or not name or not folder_paths.get_full_path(kind, name):
-        raise web.HTTPNotFound(text="Model info: unknown model.")
+# Every change of an info file: read, changed and written as one step. A change sets only the fields it owns (a lookup its hash and Civitai data, a
+# download's preview its level, you the star and your notes), so none undoes another made meanwhile.
+def change_info(kind, name, change):
     with INFO_CHANGES:
         info = read_info(kind, name)
         change(info)
         write_info(kind, name, info)
+    return info
+LOOKUP_FIELDS = ("size", "mtime", "sha256", "civitai")
+def store_lookup(kind, name, info):
+    if not model_path(kind, name): # Renamed or deleted while Civitai was asked: the file under its new name is looked up anew.
+        return info
+    return change_info(kind, name, lambda now: now.update({key: info[key] for key in LOOKUP_FIELDS if key in info}))
+# A model's own fields saved into its info file (the favorite flag, your notes): its name checked against the model folders first.
+def update_info(kind, name, change):
+    if kind not in KINDS or not isinstance(name, str) or not name or not model_path(kind, name):
+        raise web.HTTPNotFound(text="Model info: unknown model.")
+    change_info(kind, name, change)
 # Model browser (web/model_browser.js): every file of a model kind with what is already known about it, without hashing anything; the dialog looks
 # files up one by one with /modelforge/model-info. A local preview next to the file (name.preview.png, name.png... as Civitai Helper and LoRA Manager
 # save them) is shown first, else the first Civitai image.
