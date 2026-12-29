@@ -315,8 +315,13 @@ for (const vue of [true, false]) {
         await card("a").locator(".fav").click(); // Another message leaves ↶ Undo there, with what it takes back.
         await expect(status).toContainText("is a favorite.");
         await expect(status.locator("button.undo")).toHaveText(`↶ Undo: Deleted ${top}/c2.safetensors.`);
+        fs.writeFileSync(loras(top, "c2.safetensors"), "another"); // Its name is taken: ↶ Undo says so and stays, to be tried again.
+        await status.locator("button.undo").click();
+        await expect(status).toContainText("Brought back 0 LoRAs. Not done:");
+        fs.rmSync(loras(top, "c2.safetensors"));
         await status.locator("button.undo").click();
         await expect(status).toContainText("Brought back 1 LoRA.");
+        await expect(status.locator("button.undo")).toHaveCount(0);
         expect(fs.existsSync(loras(top, "c2.safetensors"))).toBe(true);
         await page.keyboard.press("Escape");
       } finally {

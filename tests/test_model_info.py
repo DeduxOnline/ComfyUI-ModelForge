@@ -40,6 +40,29 @@ def test_info_round_trip_and_missing_info():
     assert read_info("vae", "never.safetensors") == {}
 
 
+def test_an_info_file_that_cant_be_read_is_not_written_over(api, models):
+    models("loras", "cut.safetensors")
+    write_info("loras", "cut.safetensors", {"user": {"notes": "mine"}})
+    path = info_file("loras", "cut.safetensors")
+    with open(path, "r+", encoding="utf-8") as file:
+        file.truncate(20) # Cut short by a full disk, or a slip in an editor.
+    with open(path, encoding="utf-8") as file:
+        damaged = file.read()
+    status, answer = api("POST", "/modelforge/model-favorite", {"kind": "loras", "file": "cut.safetensors", "favorite": True})
+    assert status == 409 and "cut.safetensors.json" in answer
+    with open(path, encoding="utf-8") as file:
+        assert file.read() == damaged
+    os.remove(path)
+    assert api("POST", "/modelforge/model-favorite", {"kind": "loras", "file": "cut.safetensors", "favorite": True})[0] == 200
+
+
+def test_a_write_cut_short_keeps_the_old_info():
+    write_info("vae", "kept.safetensors", {"user": {"notes": "mine"}})
+    with pytest.raises(UnicodeEncodeError):
+        write_info("vae", "kept.safetensors", {"user": {"notes": "half an emoji: \ud83d"}})
+    assert read_info("vae", "kept.safetensors") == {"user": {"notes": "mine"}}
+
+
 def test_sha256_of_a_file(tmp_path):
     path = tmp_path / "f.bin"
     path.write_bytes(b"abc" * 1000)
@@ -171,11 +194,13 @@ def test_a_refresh_that_fails_keeps_what_was_known(answer, why):
 
 
 def test_a_version_for_another_model_size_is_no_update():
-    assert [model_info.model_size(name) for name in ("V4-29B", "Anima2.9B v2", "2.9B v1 Release", "v1.0 A2.9B", "v3.8b", "turbo-v1.2b", "Anima-2.9B v6.9B", "v2.9", "V3", None)] == \
-        ["2.9", "2.9", "2.9", "2.9", "", "", "2.9", "", "", ""]
+    assert [model_info.model_size(name) for name in ("V4-29B", "Anima2.9B v2", "2.9B v1 Release", "v1.0 A2.9B", "v3.8b", "turbo-v1.2b", "Anima-2.9B v6.9B", "v2.9", "V3", None, "Wan 14B", "Wan 1_3B", "2.0b")] == \
+        ["2.9", "2.9", "2.9", "2.9", "", "", "2.9", "", "", "", "14", "1.3", ""]
     versions = [{"id": 4, "name": "V4-29B", "base_model": "Anima", "published": "2026-03"}, {"id": 3, "name": "V3", "base_model": "Anima", "published": "2026-02"}]
     assert model_info.newer_version({"version_id": 3, "versions": versions}) is None # The 2.9B one is no newer V3.
     assert model_info.newer_version({"version_id": 3, "versions": [*versions, {"id": 5, "name": "V5", "base_model": "Anima", "published": "2026-04"}]})["id"] == 5
+    assert model_info.newer_version({"version_id": 4, "versions": [*versions, {"id": 5, "name": "V5", "base_model": "Anima", "published": "2026-04"}]})["id"] == 5 # Names no size.
+    assert model_info.newer_version({"version_id": 1, "versions": [{"id": 2, "name": "2.1b", "published": "2026-02"}, {"id": 1, "name": "2.0b", "published": "2026-01"}]})["id"] == 2
 
 
 def test_a_newer_version_than_yours_is_named():
@@ -198,6 +223,10 @@ def test_browser_cards_carry_the_civitai_page(api, models, civitai, monkeypatch)
     assert entry["tags"][:2] == ["anime", "ink"] and entry["stats"]["likes"] == 2770 and entry["creator"] == "inkmaker"
     assert entry["newer"]["name"] == "v3"
     assert (entry["model_id"], entry["version_id"], entry["published"]) == (11, 22, "2026-04-20T22:36:19.392Z") # What shows two versions side by side.
+    info = read_info("loras", "ink.safetensors")
+    write_info("loras", "ink.safetensors", {**info, "civitai": {**info["civitai"], "base_model": "Its old name"}})
+    listed = api("GET", "/modelforge/model-browser?kind=loras&file=ink.safetensors")[1]["files"][0]
+    assert listed["base_model"] == entry["base_model"] != "Its old name" # As the page has it now, which newer_version goes by too.
     assert entry["size"] == 3 and entry["model_size"] == "" # The file's bytes, and the model size of its version.
     assert entry["sha256"] == hashlib.sha256(b"ink").hexdigest() # Looked up: the browsers find duplicates by it.
     models("loras", "copy of ink.safetensors", b"ink")

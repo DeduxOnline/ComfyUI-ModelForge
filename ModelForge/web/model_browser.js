@@ -106,11 +106,12 @@ function deleteNote(entries) {
   return `This is permanent, without ↶ Undo${which}: the model folder is on another drive or read-only.`;
 }
 
-// What a card says of the other versions of its model that are here: that it is an older one, when a newer is, else the newer (or, without their
-// dates, just another).
+// What a card says of the other versions of its model that are here: that it is an older one, when a newer is, else the newer (or, when its date or
+// theirs isn't known, just another).
 function versionNote(entry, others) {
   const names = (list) => list.map((other) => other.file).join(", ");
-  const newer = others.filter((other) => other.published > entry.published), older = others.filter((other) => other.published < entry.published);
+  const dated = entry.published ? others.filter((other) => other.published) : [];
+  const newer = dated.filter((other) => other.published > entry.published), older = dated.filter((other) => other.published < entry.published);
   if (newer.length) return `⧉ An older version of ${names(newer)}`;
   return older.length ? `⧉ A newer version of ${names(older)}` : `⧉ Another version of ${names(others)}`;
 }
@@ -197,11 +198,19 @@ async function openBrowser(node, spec, target = targetOf(node, spec)) {
   back.addEventListener("mousedown", (event) => { if (event.target === back) close(); });
   document.addEventListener("keydown", onKey, true);
   // A message; after a rename, a move or a delete, with ↶ Undo. It stays next to the messages that follow (a lookup or a download running in the
-  // background), then naming what it takes back, until it is used or another one takes its place (undo null: the last change can't be undone).
+  // background), then naming what it takes back, until it has worked or another one takes its place (undo null: the last change can't be undone).
+  async function takeBack(button, undo) {
+    button.disabled = true; // Once at a time.
+    try {
+      if ((await undo()) !== false && button.isConnected) undoSlot.replaceChildren();
+    } finally {
+      button.disabled = false; // It failed: it can be tried again.
+    }
+  }
   const say = (text, undo, more) => {
     message.replaceChildren(text, ...(more ? [element("button", { class: "more-action", onclick: () => background(Promise.resolve().then(more[1])) }, more[0])] : []));
     const last = undoSlot.firstChild;
-    if (undo) undoSlot.replaceChildren(element("button", { class: "undo", title: `Undo: ${text}`, onclick: () => { undoSlot.replaceChildren(); background(undo()); } }, "↶ Undo"));
+    if (undo) undoSlot.replaceChildren(element("button", { class: "undo", title: `Undo: ${text}`, onclick: (event) => background(takeBack(event.currentTarget, undo)) }, "↶ Undo"));
     else if (undo === null) undoSlot.replaceChildren();
     else if (last) last.textContent = `↶ ${last.title}`;
   };
@@ -278,7 +287,7 @@ async function openBrowser(node, spec, target = targetOf(node, spec)) {
     const result = await eachPicked("Moving", async (file) => {
       if (folderOf(file) === destination) return;
       const to = [destination, pathParts(file).pop()].filter(Boolean).join("/");
-      const moved = await request("/modelforge/models/rename", { method: "POST", body: JSON.stringify({ kind, file, to }) });
+      const moved = await request("/modelforge/models/rename", { method: "POST", body: JSON.stringify({ kind, file, to }), timeoutMs: null }); // A folder linked to another drive: gigabytes are copied.
       moves.push({ from: file, to: moved.to, companions: moved.companions });
       if (target?.model?.value === file) setWidget(node, target.model, moved.to);
       if (selectedFile === file) selectedFile = moved.to;
@@ -289,23 +298,42 @@ async function openBrowser(node, spec, target = targetOf(node, spec)) {
   }
   // Undo a batch move: each file back to the folder it came from, with the files that went along.
   async function moveBack(moves) {
-    const failed = [];
+    const failed = [], left = [];
     for (const { from, to, companions } of moves) {
       try {
-        const moved = await request("/modelforge/models/rename", { method: "POST", body: JSON.stringify({ kind, file: to, to: from, companions }) });
+        const moved = await request("/modelforge/models/rename", { method: "POST", body: JSON.stringify({ kind, file: to, to: from, companions }), timeoutMs: null });
         if (target?.model?.value === to) setWidget(node, target.model, moved.to);
         if (selectedFile === to) selectedFile = moved.to;
-      } catch (error) { failed.push(`${shortName(to)}: ${error.message}`); }
+      } catch (error) {
+        failed.push(`${shortName(to)}: ${error.message}`);
+        left.push({ from, to, companions });
+      }
     }
     await reload();
-    report("Moved back", { done: moves.length - failed.length, failed });
+    report("Moved back", { done: moves.length - failed.length, failed }, left.length ? () => moveBack(left) : undefined);
+  }
+  // One file deleted: the server's answer, or null when it kept the model because it can't wait in the trash though the question promised ↶ Undo
+  // (the list can't always tell beforehand): asked again, as permanent.
+  async function removeFile(entry, group = "") {
+    const query = `kind=${kind}&file=${encodeURIComponent(entry.file)}&batch=${group}${entry.undoable ? "" : "&permanent=1"}`;
+    const response = await api.fetchApi(`/modelforge/models/file?${query}`, { method: "DELETE" });
+    if (response.status === 409) return null;
+    if (!response.ok) throw new Error(await response.text());
+    return response.json();
   }
   async function batchDelete() {
     const entries = files.filter((entry) => picked.has(entry.file));
     if (!(await askConfirm(`Delete ${picked.size} ${picked.size === 1 ? what : spec.plural}, with their previews and info? ${deleteNote(entries)}`))) return;
     const undo = [], group = `${Date.now()}-${picked.size}`; // The trash keeps the whole batch together, however big.
+    let forGood; // Asked once for all of them.
     const result = await eachPicked("Deleting", async (file) => {
-      const deleted = await request(`/modelforge/models/file?kind=${kind}&file=${encodeURIComponent(file)}&batch=${group}`, { method: "DELETE" });
+      const entry = entries.find((item) => item.file === file);
+      let deleted = await removeFile(entry, group);
+      if (!deleted) {
+        forGood ??= await askConfirm(`Some of the picked ${spec.plural} can't wait in the trash. Delete them all the same? ${deleteNote([{ undoable: false }])}`);
+        deleted = forGood && await removeFile({ ...entry, undoable: false }, group);
+      }
+      if (!deleted) throw new Error("kept, as ↶ Undo could not bring it back");
       if (deleted.undo) undo.push(deleted.undo);
     });
     picked.clear();
@@ -314,13 +342,17 @@ async function openBrowser(node, spec, target = targetOf(node, spec)) {
   }
   // Undo deletes: the models come back where they were, with their previews and info (from the trash next to the model folder).
   async function restore(ids) {
-    const failed = [];
+    const failed = [], left = [];
     for (const id of ids) {
-      try { await request("/modelforge/models/restore", { method: "POST", body: JSON.stringify({ kind, id }) }); } catch (error) { failed.push(error.message); }
+      try { await request("/modelforge/models/restore", { method: "POST", body: JSON.stringify({ kind, id }) }); } catch (error) {
+        failed.push(error.message);
+        left.push(id);
+      }
     }
     await reload();
     const back = ids.length - failed.length;
-    say(`Brought back ${back} ${back === 1 ? what : spec.plural}.${failed.length ? ` Not done: ${failed.join("; ")}` : ""}`);
+    const missed = failed.length ? ` Not done: ${failed.join("; ")}` : "";
+    say(`Brought back ${back} ${back === 1 ? what : spec.plural}.${missed}`, left.length ? () => restore(left) : undefined); // Those can be tried again.
   }
   function replaceEntry(entry) {
     if (!entry) return;
@@ -529,10 +561,15 @@ async function openBrowser(node, spec, target = targetOf(node, spec)) {
     draw();
     background(app.refreshComboInNodes?.());
   }
+  // false: not done, so an ↶ Undo that called it stays.
   async function renameTo(file, to, moved, companions) {
-    const response = await api.fetchApi("/modelforge/models/rename", { method: "POST", body: JSON.stringify({ kind, file, to, companions }) });
-    if (!response.ok) return say(await response.text());
-    const result = await response.json();
+    let result;
+    try {
+      result = await request("/modelforge/models/rename", { method: "POST", body: JSON.stringify({ kind, file, to, companions }), timeoutMs: null });
+    } catch (error) {
+      say(error.message);
+      return false;
+    }
     if (result.to === file) return;
     if (target?.model?.value === file) setWidget(node, target.model, result.to);
     if (selectedFile === file) selectedFile = result.to;
@@ -556,11 +593,15 @@ async function openBrowser(node, spec, target = targetOf(node, spec)) {
   }
   async function deleteFile(entry) {
     if (!(await askConfirm(`Delete ${entry.file}, its preview and its info? ${deleteNote([entry])}`))) return;
-    const response = await api.fetchApi(`/modelforge/models/file?kind=${kind}&file=${encodeURIComponent(entry.file)}`, { method: "DELETE" });
-    if (!response.ok) return say(await response.text());
-    const { undo } = await response.json();
+    let deleted;
+    try {
+      deleted = await removeFile(entry);
+    } catch (error) {
+      return say(error.message);
+    }
+    if (!deleted) return entry.undoable ? deleteFile({ ...entry, undoable: false }) : undefined;
     await reload();
-    say(`Deleted ${entry.file}.`, undo ? () => restore([undo]) : null);
+    say(`Deleted ${entry.file}.`, deleted.undo ? () => restore([deleted.undo]) : null);
   }
   async function setFavorite(entry, favorite) {
     const response = await api.fetchApi("/modelforge/model-favorite", { method: "POST", body: JSON.stringify({ kind, file: entry.file, favorite }) });

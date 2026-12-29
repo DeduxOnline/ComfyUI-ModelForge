@@ -77,10 +77,10 @@ export async function askConfirm(message, type = "default") {
   return (await ask("confirm", { title: "ModelForge", message, type }, () => window.confirm(message))) === true;
 }
 // ComfyUI's text question is confirmed when Enter is let go, so the Enter that asked it (on a button, in a menu) would answer it at once, unseen:
-// it is asked once that Enter is up (or the window left, where its release isn't seen).
+// it is asked once that Enter is up (or the window left, where its release isn't seen). Not an Enter with ⌘ (it queues): macOS never tells its release.
 let enterUp = Promise.resolve(), letGo = () => {};
 window.addEventListener("keydown", (event) => {
-  if (event.key === "Enter" && !event.repeat) enterUp = new Promise((resolve) => { letGo = resolve; });
+  if (event.key === "Enter" && !event.repeat && !event.metaKey) enterUp = new Promise((resolve) => { letGo = resolve; });
 }, true);
 window.addEventListener("keyup", (event) => { if (event.key === "Enter") letGo(); }, true);
 window.addEventListener("blur", () => letGo());

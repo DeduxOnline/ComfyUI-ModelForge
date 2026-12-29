@@ -25,10 +25,13 @@ def info_file(kind, name):
     if not path.startswith(root + os.sep):
         raise web.HTTPBadRequest(text="Model info: invalid file name.")
     return path
+def load_info(kind, name):
+    with open(info_file(kind, name), encoding="utf-8") as file:
+        return clean_info(json.load(file))
 def read_info(kind, name):
     try:
-        with open(info_file(kind, name), encoding="utf-8") as file:
-            return clean_info(json.load(file))
+        with INFO_CHANGES: # Windows can't put a new file in place of one that is being read.
+            return load_info(kind, name)
     except (OSError, ValueError):
         return {}
 # Model info as the browser and the dialog read it, whatever the file holds (edited by hand, or damaged): user fields are text, Civitai's
@@ -54,8 +57,9 @@ def clean_info(info):
 def write_info(kind, name, info):
     path = info_file(kind, name)
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w", encoding="utf-8") as file:
+    with open(path + ".part", "w", encoding="utf-8") as file: # Whole before it takes the old one's place: a write cut short loses nothing.
         json.dump(info, file, ensure_ascii=False, indent=1)
+    os.replace(path + ".part", path)
 def sha256_of(path):
     digest = hashlib.sha256()
     with open(path, "rb") as file:
@@ -200,18 +204,27 @@ def local_preview_of(kind, name):
 # seconds, keeps what was saved meanwhile: the favorite and your fields as the file has them now.
 INFO_CHANGES = threading.Lock()
 # Every change of an info file: read, changed and written as one step. A change sets only the fields it owns (a lookup its hash and Civitai data, a
-# download's preview its level, you the star and your notes), so none undoes another made meanwhile.
+# download's preview its level, you the star and your notes), so none undoes another made meanwhile. A file that is there but can't be read is left
+# as it is: writing over it would lose your notes. A model renamed or deleted meanwhile gets nothing written under its old name.
 def change_info(kind, name, change):
     with INFO_CHANGES:
-        info = read_info(kind, name)
+        if not model_path(kind, name):
+            raise web.HTTPNotFound(text="Model info: unknown model.")
+        try:
+            info = load_info(kind, name)
+        except FileNotFoundError:
+            info = {}
+        except (OSError, ValueError) as error:
+            raise web.HTTPConflict(text=f"Model info: nothing saved, {info_file(kind, name)} can't be read ({error}). Repair or delete it.") from None
         change(info)
         write_info(kind, name, info)
     return info
 LOOKUP_FIELDS = ("size", "mtime", "sha256", "civitai")
 def store_lookup(kind, name, info):
-    if not model_path(kind, name): # Renamed or deleted while Civitai was asked: the file under its new name is looked up anew.
+    try:
+        return change_info(kind, name, lambda now: now.update({key: info[key] for key in LOOKUP_FIELDS if key in info}))
+    except web.HTTPNotFound: # Renamed or deleted while Civitai was asked: the file under its new name is looked up anew.
         return info
-    return change_info(kind, name, lambda now: now.update({key: info[key] for key in LOOKUP_FIELDS if key in info}))
 # A model's own fields saved into its info file (the favorite flag, your notes): its name checked against the model folders first.
 def update_info(kind, name, change):
     if kind not in KINDS or not isinstance(name, str) or not name or not model_path(kind, name):
@@ -247,7 +260,7 @@ def browser_entry(kind, name, path, folder_files):
         "preview": preview is not None,
         "preview_level": preview_level(info, preview),
         "checked": bool(civitai.get("checked")) and not civitai.get("error"),
-        "base_model": civitai.get("base_model") or "",
+        "base_model": (own_version(civitai) or {}).get("base_model") or civitai.get("base_model") or "", # The page's is the current one.
         "trigger_words": [word.strip() for word in (user.get("trigger_words") or "").split(",") if word.strip()] or civitai.get("trigger_words") or [],
         "settings": (user.get("settings") or "").strip(),
         "image": preview_image(civitai),
@@ -281,16 +294,18 @@ def own_version(civitai):
 # The newest version on Civitai for your version's base model and size when it isn't yours (and came out after yours): "an update is out". A model page often
 # has versions for other base models too (an SDXL LoRA's page gets an Anima one), which are not updates of your file.
 # The model size a version is for, from its name: Civitai lists Anima 2B and 2.9B under one base model ("V4-29B", "Anima2.9B v2" give "2.9"; "" when
-# none is named). A number right after v or another digit is the version's own ("v1.2b", "v6.9B").
-SIZE = re.compile(r"(?<![v\d.])(\d)[._]?(\d)\s*b(?![a-z])", re.IGNORECASE)
+# none is named). A number right after v or another digit is the version's own ("v1.2b", "v6.9B"), and a small b is a beta ("2.0b").
+SIZE = re.compile(r"(?<![vV\d.])(\d[._]?\d)\s*B(?![A-Za-z])")
+UNDOTTED = {"29": "2.9", "38": "3.8"} # Anima's sizes, also written without the dot; 14B is 14B.
 def model_size(name):
     match = SIZE.search(str(name or ""))
-    return f"{match.group(1)}.{match.group(2)}" if match else ""
+    return UNDOTTED.get(match.group(1), match.group(1).replace("_", ".")) if match else ""
 def newer_version(civitai):
     versions, mine = civitai.get("versions") or [], own_version(civitai)
     if not mine:
         return None
-    alike = lambda version: version.get("base_model") == mine.get("base_model") and model_size(version.get("name")) == model_size(mine.get("name"))
+    sizes = ("", model_size(mine.get("name"))) # A version that names no size can be for yours.
+    alike = lambda version: version.get("base_model") == mine.get("base_model") and model_size(version.get("name")) in sizes
     newest = max((version for version in versions if alike(version)), key=lambda version: version.get("published", "")) # By date: a page can list them in another order.
     if newest is mine or newest.get("published", "") <= mine.get("published", ""):
         return None

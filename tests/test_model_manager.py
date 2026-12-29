@@ -152,10 +152,31 @@ def test_download_saves_the_file_its_civitai_data_and_a_preview(api, models, civ
 
 
 def test_downloading_a_model_again_keeps_your_notes_and_star(api, models, civitai):
-    write_info("loras", "neon_style.safetensors", {"user": {"notes": "mine"}, "favorite": True, "size": 1}) # Its file was removed outside ModelForge.
+    write_info("loras", "neon_style.safetensors", {"user": {"notes": "mine"}, "favorite": True, "size": 1, "civitai": {"model_id": 30}}) # Its file was removed outside ModelForge.
     assert download(api, 301)["status"] == "done"
     info = read_info("loras", "neon_style.safetensors")
     assert info["user"] == {"notes": "mine"} and info["favorite"] is True and info["civitai"]["model_name"] == "Neon"
+
+
+def test_a_download_takes_no_notes_of_another_model_of_the_name(api, models, civitai):
+    write_info("loras", "neon_style.safetensors", {"user": {"name": "Other", "trigger_words": "other"}, "favorite": True, "sha256": "abc", "civitai": {"model_id": 5}})
+    assert download(api, 301)["status"] == "done"
+    info = read_info("loras", "neon_style.safetensors")
+    assert not info["user"] and "favorite" not in info and info["civitai"]["model_name"] == "Neon"
+
+
+def test_a_partial_file_that_cant_go_leaves_a_job_that_can_be_cleared(api, models, civitai, monkeypatch):
+    real = os.remove
+
+    def remove(path):
+        if str(path).endswith(".part"):
+            raise PermissionError(13, "in use")
+        real(path)
+
+    monkeypatch.setattr(os, "remove", remove)
+    job = download(api, 304)
+    assert job["status"] == "error" and job["id"] not in model_manager.TASKS
+    assert api("DELETE", f"/modelforge/civitai/downloads?id={job['id']}")[0] == 200 and not model_manager.JOBS
 
 
 @pytest.mark.parametrize("body, status", [
@@ -380,6 +401,35 @@ def test_a_delete_is_undone_with_the_files_and_the_info(api, models):
         assert api("POST", "/modelforge/models/restore", body)[0] == 400
 
 
+def test_an_undo_overwrites_no_preview_and_misses_no_model(api, models):
+    models("loras", "x.safetensors", b"x")
+    models("loras", "x.png", b"old")
+    undo = api("DELETE", "/modelforge/models/file?kind=loras&file=x.safetensors")[1]["undo"]
+    preview = models("loras", "x.png", b"new") # Of an x.gguf that came meanwhile.
+    status, answer = api("POST", "/modelforge/models/restore", {"kind": "loras", "id": undo})
+    assert status == 409 and "x.png" in answer and os.listdir(models.root / "loras") == ["x.png"]
+    os.remove(preview)
+    os.remove(models.root / ".modelforge_trash" / undo / "x.safetensors")
+    assert api("POST", "/modelforge/models/restore", {"kind": "loras", "id": undo})[0] == 404
+    assert os.path.isfile(models.root / ".modelforge_trash" / undo / "x.png") # What is left stays there.
+
+
+def test_the_deletes_of_another_running_comfyui_stay(api, models, monkeypatch):
+    models("loras", "x.safetensors", b"x")
+    parent = model_manager.psutil.Process(os.getppid()) # Stands for the other ComfyUI: a process that runs.
+    monkeypatch.setattr(model_manager, "OWNER", [parent.pid, parent.create_time()])
+    undo = api("DELETE", "/modelforge/models/file?kind=loras&file=x.safetensors")[1]["undo"]
+    monkeypatch.undo()
+    trash = models.root / ".modelforge_trash"
+    model_manager.kept_deletes.clear()
+    model_manager.empty_trash(str(trash))
+    assert os.listdir(trash) == [undo]
+    meta = json.loads((trash / undo / "meta.json").read_text(encoding="utf-8"))
+    (trash / undo / "meta.json").write_text(json.dumps({**meta, "owner": [parent.pid, 1.0]}), encoding="utf-8") # It ended: another process has its number.
+    model_manager.empty_trash(str(trash))
+    assert os.listdir(trash) == []
+
+
 def test_the_model_trash_keeps_the_last_deletes_and_empties_at_start(api, models, monkeypatch):
     monkeypatch.setattr(model_manager, "TRASH_KEPT", 2)
     undo = []
@@ -470,6 +520,29 @@ def test_the_start_asks_civitai_for_newer_versions_of_known_models(api, models, 
     assert api("POST", "/modelforge/civitai/updates", {})[1] == {"checked": 0, "newer": []} and len(civitai.requests) == 1 # A restart asks nothing.
 
 
+def test_news_no_page_got_is_told_to_the_next_one(api, models, civitai):
+    looked_up(models, "a.safetensors", 30, 1)
+    news = [{"kind": "loras", "file": "a.safetensors", "version": "v2"}]
+    assert asyncio.run(model_manager.check_updates()) == {"checked": 1, "newer": news} # As for a page reloaded meanwhile: nobody got it.
+    assert api("POST", "/modelforge/civitai/updates", {})[1] == {"checked": 0, "newer": news}
+    assert api("POST", "/modelforge/civitai/updates", {})[1] == {"checked": 0, "newer": []} # Once.
+
+
+def test_an_info_file_that_cant_be_written_doesnt_stop_the_check(api, models, civitai, monkeypatch):
+    looked_up(models, "a.safetensors", 30, 1)
+    looked_up(models, "b.safetensors", 30, 1)
+    real = model_info.write_info
+
+    def write(kind, name, info):
+        if name == "a.safetensors":
+            raise PermissionError(13, "read-only")
+        real(kind, name, info)
+
+    monkeypatch.setattr(model_info, "write_info", write)
+    status, answer = api("POST", "/modelforge/civitai/updates", {})
+    assert status == 200 and [item["file"] for item in answer["newer"]] == ["b.safetensors"]
+
+
 def test_a_newer_version_that_is_here_is_no_news(api, models, civitai):
     looked_up(models, "a.safetensors", 30, 1)
     looked_up(models, "a v2.safetensors", 30, time.time(), version_id=311)
@@ -544,10 +617,12 @@ def test_without_a_trash_a_model_in_use_keeps_its_files(api, models, monkeypatch
         real(path)
 
     monkeypatch.setattr(os, "remove", remove)
-    assert api("DELETE", "/modelforge/models/file?kind=loras&file=x.safetensors")[0] == 400
+    assert api("DELETE", "/modelforge/models/file?kind=loras&file=x.safetensors&permanent=1")[0] == 400
     assert sorted(os.listdir(models.root / "loras")) == ["x.preview.png", "x.safetensors"]
     used.clear()
-    status, body = api("DELETE", "/modelforge/models/file?kind=loras&file=x.safetensors")
+    assert api("DELETE", "/modelforge/models/file?kind=loras&file=x.safetensors")[0] == 409 # The question promised ↶ Undo: asked again first.
+    assert sorted(os.listdir(models.root / "loras")) == ["x.preview.png", "x.safetensors"]
+    status, body = api("DELETE", "/modelforge/models/file?kind=loras&file=x.safetensors&permanent=1")
     assert status == 200 and "undo" not in body and os.listdir(models.root / "loras") == []
 
 

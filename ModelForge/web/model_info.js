@@ -147,16 +147,18 @@ function slider(images) {
 const VERSION_STATES = { mine: { className: "mine", title: "Your version", mark: "● " }, newer: { className: "newer", title: "Newer than yours", mark: "🆕 " },
   other: { className: "", title: "", mark: "" } };
 // The model size a version is for, from its name, as model_info.model_size: Anima 2B and 2.9B share a base model on Civitai.
+const UNDOTTED = { 29: "2.9", 38: "3.8" };
 export function modelSize(name) {
-  const match = /(?<![v\d.])(\d)[._]?(\d)\s*b(?![a-z])/i.exec(String(name ?? ""));
-  return match ? `${match[1]}.${match[2]}` : "";
+  const size = /(?<![vV\d.])(\d[._]?\d)\s*B(?![A-Za-z])/.exec(String(name ?? ""))?.[1] ?? "";
+  return UNDOTTED[size] ?? size.replace("_", ".");
 }
 function versionList(civitai) {
   const mine = civitai.versions.find((version) => version.id === civitai.version_id);
+  const sizes = ["", modelSize(mine?.name)]; // As model_info.newer_version: a version that names no size can be for yours.
   return element("div", { class: "versions" }, ...civitai.versions.map((version) => {
     let state = VERSION_STATES.other;
     if (version.id === civitai.version_id) state = VERSION_STATES.mine;
-    else if (mine && version.base_model === mine.base_model && modelSize(version.name) === modelSize(mine.name) && version.published > mine.published) state = VERSION_STATES.newer;
+    else if (mine && version.base_model === mine.base_model && sizes.includes(modelSize(version.name)) && version.published > mine.published) state = VERSION_STATES.newer;
     return element("a", { class: `version ${state.className}`, href: `https://civitai.com/models/${civitai.model_id}?modelVersionId=${version.id}`,
       target: "_blank", rel: "noopener", title: [state.title, version.base_model, dateText(version.published)].filter(Boolean).join(" · ") },
     `${state.mark}${version.name}`);

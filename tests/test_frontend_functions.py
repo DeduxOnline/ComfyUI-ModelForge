@@ -6,6 +6,7 @@ import re
 import shutil
 import subprocess
 import pytest
+from ModelForge.model_info import model_size
 
 WEB = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "ModelForge", "web")
 
@@ -104,10 +105,17 @@ console.log(JSON.stringify([result.done, text.widgets[0].value, sampler.widgets[
 def test_a_card_says_which_version_of_its_model_it_is():
     version = lambda name, published="": {"file": f"{name}.safetensors", "published": published}
     v1, v2, v3 = version("v1", "2026-01-01"), version("v2", "2026-02-01"), version("v3", "2026-03-01")
-    cases = [[v1, [v2, v3]], [v2, [v1, v3]], [v3, [v1, v2]], [version("x"), [version("y")]]]
+    cases = [[v1, [v2, v3]], [v2, [v1, v3]], [v3, [v1, v2]], [version("x"), [version("y")]], [version("x"), [v1]], [v1, [version("x")]]]
     assert run(js_source("model_browser.js", "versionNote"), "versionNote", cases) == [
         "⧉ An older version of v2.safetensors, v3.safetensors", "⧉ An older version of v3.safetensors",
-        "⧉ A newer version of v1.safetensors, v2.safetensors", "⧉ Another version of y.safetensors"]
+        "⧉ A newer version of v1.safetensors, v2.safetensors", "⧉ Another version of y.safetensors",
+        "⧉ Another version of v1.safetensors", "⧉ Another version of x.safetensors"] # One without a date is neither older nor newer.
+
+
+@needs_node
+def test_a_model_size_is_read_as_the_server_does():
+    names = ["V4-29B", "Anima2.9B v2", "v3.8b", "turbo-v1.2b", "Anima-2.9B v6.9B", "V3", None, "Wan 14B", "Wan 1_3B", "2.0b"]
+    assert run(js_source("model_info.js", "UNDOTTED", "modelSize"), "modelSize", [[name] for name in names]) == [model_size(name) for name in names]
 
 
 @needs_node

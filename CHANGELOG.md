@@ -151,6 +151,21 @@ nodes and features, a patch for fixes. Each version is a [release on GitHub](htt
 - Downloading a model again removed your notes and star of it.
 - A download that finished with **Find on Civitai** closed didn't show in the browser or in the nodes' lists.
 - 🆕 missed a newer version when the model's page doesn't list its versions by date.
+- A Model info file that couldn't be read (damaged, or held by another program) was saved over with nothing in it: your notes, the star and the
+  Civitai data were lost. It is now left as it is, with a message, and a write cut short no longer damages one.
+- ↶ Undo that failed couldn't be tried again, and a deleted model was then lost at the next start. It stays until it has worked.
+- ↶ Undo of a delete replaced a preview another model had got meanwhile, and said the model was back when it no longer was in the trash.
+- On Windows, a delete could promise ↶ Undo and then be permanent (a model folder whose parent folder can't be written to): it asks again first.
+- A second ComfyUI started over the same model folders emptied the trash of the first one.
+- A version whose date isn't known was called the older one, also when it is the newer.
+- A download got the name, trigger words, notes and star of another model that had the same file name before.
+- The check for newer versions stopped at a Model info file it couldn't write, and its message was lost when the page was reloaded meanwhile.
+- 🆕 missed a newer version that doesn't name the model size yours names, and took a beta (2.0b) for a size and 14B for 1.4B. ⧉ goes by the base
+  model the page gives now, not the one at the lookup.
+- Moving a model into a folder linked to another drive, or taking that back, seemed to fail after a minute though it went on.
+- Renaming, moving or deleting a model while its Model info was being saved could fail, or leave the info under the old name.
+- A stopped or failed download whose partial file was in use couldn't be cleared from the list.
+- On a Mac, **✎ Rename…** and **🔑 API key** did nothing after a run queued with ⌘ Enter.
 
 ### Removed
 - DiceForge has no nodes any more. CLIP Dual Text Encode is gone. Wildcards to Text with the Wildcard Browser, autocomplete, highlighting,

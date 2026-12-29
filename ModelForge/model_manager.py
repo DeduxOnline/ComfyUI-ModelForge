@@ -8,13 +8,15 @@ import re
 import shutil
 import time
 import uuid
+from contextlib import nullcontext
 from urllib.parse import urlsplit
 import aiohttp
 import folder_paths
+import psutil
 from aiohttp import web
 from .files import remove_empty_folders, root_in, trash_possible
 from .http_read import read_text, read_up_to
-from .model_info import (PREVIEW_ENDINGS, WINDOWS_DEVICE, civitai_details, civitai_summary, change_info, info_file, local_preview, model_path,
+from .model_info import (INFO_CHANGES, PREVIEW_ENDINGS, WINDOWS_DEVICE, civitai_details, civitai_summary, change_info, info_file, local_preview, model_path,
                          newer_version, read_info, stored_info, thumbnail, update_info)
 from .routes import get_routes, in_thread, json_body
 # Managing the model files of the LoRA, Checkpoint and Diffusion Model Browsers (web/model_browser.js, web/civitai.js): Create is finding a model on
@@ -42,6 +44,7 @@ SAVING = set() # Downloads whose file is whole and being saved.
 UPDATES_EVERY = 12 * 3600 # Seconds a model's Civitai page is taken as current: the first start of a day asks again, a restart doesn't.
 UPDATES_AT_ONCE = 25 # Model pages in one request: 0.15 MB each or so.
 UPDATES = asyncio.Lock() # One check at a time: a second tab then finds every page current.
+UNSEEN = {} # The newer versions found that no page has been told of yet, by kind and file: a page reloaded during the check gets them next time.
 
 
 class DownloadError(Exception):
@@ -92,18 +95,20 @@ def companions(path, moved=None):
         return []
     return [(ending, base + ending) for ending in COMPANIONS if os.path.basename(base + ending) in present and (moved is None or ending in moved)]
 def move(source, destination):
-    try:
-        os.replace(source, destination)
-    except OSError as error:
-        if error.errno != errno.EXDEV: # Only another drive is copied: a file in use would be left in both places.
-            raise
+    with INFO_CHANGES if source.endswith(".json") else nullcontext(): # Model info isn't moved while it is read or changed; a model can take minutes.
         try:
-            shutil.move(source, destination)
-        except OSError:
-            if os.path.isfile(source) and os.path.isfile(destination): # Copied, but the original can't go (in use): the copy goes instead.
-                os.remove(destination)
-            raise
-# All the files or none: when one can't be moved (open in another program), the ones already moved go back.
+            os.replace(source, destination)
+        except OSError as error:
+            if error.errno != errno.EXDEV: # Only another drive is copied: a file in use would be left in both places.
+                raise
+            try:
+                shutil.move(source, destination)
+            except OSError:
+                if os.path.isfile(source) and os.path.isfile(destination): # Copied, but the original can't go (in use): the copy goes instead.
+                    os.remove(destination)
+                raise
+# All the files or none: when one can't be moved (open in another program), the ones already moved go back. The model is first and its Model info
+# last: change_info writes nothing for a name whose model has gone.
 def move_all(moves):
     done = []
     try:
@@ -167,6 +172,7 @@ TRASH_NAME = ".modelforge_trash"
 TRASH_KEPT = 10
 KEEP_MARK = "keep" # In a trash folder holding files a failed delete could not put back: it is never emptied.
 TRASH_ID = re.compile(r"\d{19}-[0-9a-f]{8}")
+OWNER = [os.getpid(), psutil.Process().create_time()] # This ComfyUI, in the meta.json of its deletes.
 last_trashed = [0] # Ids in the order of the deletes, also two within a clock tick: the oldest go first.
 def trash_folder(root):
     return os.path.join(os.path.dirname(os.path.abspath(root)), TRASH_NAME)
@@ -185,10 +191,20 @@ def new_trash(root, source):
 # The deletes kept in this session: id -> what an undo needs (the model's kind, name, folder, files, its folder in the trash). An undo finds it
 # here, never by a path made of what it sends; the trash is emptied when ComfyUI starts, so this session's deletes are all there is to undo.
 kept_deletes = {}
+# Whether a folder in the trash is not to be emptied: marked, or a delete another ComfyUI over the same folders, still running, can undo.
+def held(folder):
+    if os.path.exists(os.path.join(folder, KEEP_MARK)):
+        return True
+    try:
+        with open(os.path.join(folder, "meta.json"), encoding="utf-8") as file:
+            pid, started = json.load(file)["owner"]
+        return [pid, started] != OWNER and abs(psutil.Process(pid).create_time() - started) < 2
+    except (OSError, ValueError, KeyError, TypeError, psutil.Error): # No owner named, or it no longer runs.
+        return False
 def empty_trash(trash, kept=0):
     try:
         entries = sorted(name for name in os.listdir(trash) if TRASH_ID.fullmatch(name)
-                         and (name in kept_deletes or not os.path.exists(os.path.join(trash, name, KEEP_MARK)))) # A kept delete has no mark: no check per delete.
+                         and (name in kept_deletes or not held(os.path.join(trash, name)))) # One of this session is never held: no check per delete.
     except OSError:
         return
     def batch_of(name):
@@ -211,7 +227,7 @@ def empty_all_trash():
 def into_trash(folder, entry, removed, info, batch):
     files = [os.path.basename(file) for file in removed]
     with open(os.path.join(folder, "meta.json"), "w", encoding="utf-8") as file:
-        json.dump({"kind": entry["kind"], "name": entry["name"], "files": files, "info": os.path.isfile(info)}, file)
+        json.dump({"kind": entry["kind"], "name": entry["name"], "files": files, "info": os.path.isfile(info), "owner": OWNER}, file)
     moves = [(file, os.path.join(folder, os.path.basename(file))) for file in removed] # The same drive: only a new name.
     if os.path.isfile(info):
         moves.append((info, os.path.join(folder, "model_info.json")))
@@ -228,16 +244,20 @@ def into_trash(folder, entry, removed, info, batch):
                                               "batch": str(batch)[:64] or os.path.basename(folder)}
     empty_trash(os.path.dirname(folder), TRASH_KEPT)
 # Delete: the model file, its previews and info files, and its Model info entry, into the trash (see above); folders left empty go too.
-def delete_model(kind, name, batch=""):
+# permanent: the question said that there is no undo. Without it, a model whose trash can't be made after all stays, and the browser asks again.
+def delete_model(kind, name, batch="", permanent=False):
     path, root = existing(kind, name)
     removed = [path] + [companion for _ending, companion in companions(path)]
     info = info_file(kind, name)
     folder = new_trash(root, os.path.dirname(path))
+    if folder is None and not permanent:
+        raise web.HTTPConflict(text=f"Models: {name} was not deleted: it can't wait in a trash, so ↶ Undo could not bring it back.")
     if folder is None:
         os.remove(path) # The model first: one that is in use stops here, with its files still next to it.
         for file in [*removed[1:], info]:
             try:
-                os.remove(file)
+                with INFO_CHANGES:
+                    os.remove(file)
             except OSError: # No Model info, or a preview open in another program: it stays.
                 pass
     else:
@@ -257,10 +277,13 @@ def restore_model(kind, trash_id):
         raise web.HTTPBadRequest(text="Models: that deleted model can't be brought back here.")
     root, folder, name, files = kept["root"], kept["folder"], kept["name"], kept["files"]
     target = inside(root, *name.split("/"))
-    if os.path.exists(target) or folder_paths.get_full_path(kind, name):
-        raise web.HTTPConflict(text=f"Models: there is a {name} again: rename it to bring the deleted one back.")
     moves = [(os.path.join(folder, file), os.path.join(os.path.dirname(target), file)) for file in files
-             if os.path.exists(os.path.join(folder, file))] # One that stayed out after a failed undo is where it belongs.
+             if os.path.lexists(os.path.join(folder, file))] # One that stayed out after a failed undo is where it belongs. A link is one also when it leads nowhere from here.
+    taken = name if folder_paths.get_full_path(kind, name) else next((relative_name(root, file) for _source, file in moves if os.path.lexists(file)), None)
+    if taken:
+        raise web.HTTPConflict(text=f"Models: there is a {taken} again: rename it to bring the deleted one back.")
+    if not moves or os.path.basename(moves[0][0]) != files[0]: # The model is the first of its files.
+        raise web.HTTPNotFound(text=f"Models: {name} is no longer in the trash ({folder}).")
     if kept["info"] and os.path.isfile(os.path.join(folder, "model_info.json")):
         moves.append((os.path.join(folder, "model_info.json"), info_file(kind, name)))
     move_all(moves)
@@ -392,7 +415,10 @@ def keep_page(kind, name, model_id, details, here):
     try:
         update_info(kind, name, change)
     except web.HTTPNotFound: # Renamed or deleted meanwhile.
-        pass
+        return None
+    except (OSError, web.HTTPConflict) as error: # Its info can't be read or written: the others go on.
+        logging.warning(f"[ModelForge] Model info of {name} not updated: {getattr(error, 'text', None) or error}")
+        return None
     return news[0] if news else None
 def keep_pages(asked, answers, here):
     checked = time.time() # Also for a page that is gone: what was known of it stays.
@@ -402,7 +428,7 @@ def keep_pages(asked, answers, here):
 async def check_updates():
     async with UPDATES:
         pages, here = await in_thread(pages_to_ask)
-        ids, checked, newer, failed = list(pages), 0, [], 0
+        ids, checked, failed = list(pages), 0, 0
         for start in range(0, len(ids), UPDATES_AT_ONCE):
             asked = {model_id: pages[model_id] for model_id in ids[start:start + UPDATES_AT_ONCE]}
             try: # nsfw: without it Civitai leaves out the models it rates so.
@@ -414,9 +440,9 @@ async def check_updates():
                     break
                 continue
             answers = {item["id"]: civitai_details(item) for item in data.get("items") or [] if isinstance(item, dict) and isinstance(item.get("id"), int)}
-            newer += await in_thread(keep_pages, asked, answers, here)
+            UNSEEN.update({(item["kind"], item["file"]): item for item in await in_thread(keep_pages, asked, answers, here)})
             checked += len(asked)
-    return {"checked": checked, "newer": newer}
+        return {"checked": checked, "newer": list(UNSEEN.values())}
 
 
 # Create, part 2: download a version into a model folder. The file is written as name.part and checked against Civitai's sha256 before it gets its
@@ -448,7 +474,7 @@ def version_file(kind, version):
         raise web.HTTPBadRequest(text="Civitai: this version has no file in a format ComfyUI loads.")
     return model, file, url
 # Where a download goes: the kind's folder, then the folder asked for, with the file's name made safe. Returns the path and the name the
-# browser shows. A file ComfyUI doesn't load, or one already there or downloading, is a clear error.
+# browser shows. A file ComfyUI doesn't load, or one already there, is a clear error.
 def download_target(kind, folder, file):
     root = download_root(kind)
     path = inside(root, *([*folder.split("/")] if folder else []), safe_file_name(file["name"]))
@@ -457,8 +483,6 @@ def download_target(kind, folder, file):
         raise web.HTTPBadRequest(text=f"Civitai: {name} is not a model file ComfyUI loads.")
     if os.path.exists(path) or folder_paths.get_full_path(kind, name):
         raise web.HTTPConflict(text=f"Civitai: {name} is already there.")
-    if any(job["path"] == path and job["status"] == "downloading" for job in JOBS.values()):
-        raise web.HTTPConflict(text=f"Civitai: {name} is already downloading.")
     return path, name
 
 
@@ -471,13 +495,22 @@ async def start_download(kind, version_id, folder=""):
         raise web.HTTPTooManyRequests(text=f"Civitai: {MAX_DOWNLOADS} downloads are running; start this one when one is done.")
     version = await civitai_json(f"/model-versions/{version_id}")
     model, file, url = version_file(kind, version)
-    path, name = download_target(kind, folder, file)
+    path, name = await in_thread(download_target, kind, folder, file)
+    if any(job["path"] == path and job["status"] == "downloading" for job in JOBS.values()): # No await from here until it is in JOBS.
+        raise web.HTTPConflict(text=f"Civitai: {name} is already downloading.")
     job = {"id": uuid.uuid4().hex[:12], "kind": kind, "version_id": version_id, "model": str(model.get("name") or ""), "version": str(version.get("name") or ""),
            "file": name, "path": path, "total": round(float(file.get("sizeKB") or 0) * 1024), "done": 0, "status": "downloading", "error": None,
            "started": time.time()}
     JOBS[job["id"]] = job
     TASKS[job["id"]] = asyncio.create_task(run_download(job, version, file, url))
     return public(job)
+def remove_part(part):
+    try:
+        os.remove(part)
+    except FileNotFoundError: # Failed before anything was written.
+        pass
+    except OSError as error:
+        logging.warning(f"[ModelForge] Civitai: {part} could not be removed: {error}")
 async def run_download(job, version, file, url):
     path, part = job["path"], job["path"] + ".part"
     try:
@@ -516,18 +549,27 @@ async def run_download(job, version, file, url):
         logging.warning(f"[ModelForge] Civitai download of {job['file']} failed: {error}")
         job.update(status="error", error=str(error) if isinstance(error, DownloadError) else f"Download failed: {error}")
     finally:
-        if job["status"] != "done" and os.path.exists(part):
-            os.remove(part)
-        TASKS.pop(job["id"], None)
+        TASKS.pop(job["id"], None) # First: whatever becomes of the partial file, the job can be cleared.
         SAVING.discard(job["id"])
-# A whole, checked download gets its name, and its Civitai data and hash for Model info, next to what you wrote there about an earlier file of the
-# name (your notes and star stay, as when a file changes). Returns the file's stat.
+        if job["status"] != "done":
+            await in_thread(remove_part, part)
+# A whole, checked download gets its name, and its Civitai data and hash for Model info. What you wrote there about an earlier file of the name (your
+# notes and star) stays when it was the same file or the same model on Civitai, not when it was another model. Returns the file's stat.
 def keep_download(job, part, sha256, civitai):
     if os.path.exists(job["path"]):
         raise DownloadError(f"{job['file']} appeared meanwhile: the download was not saved over it.")
     os.replace(part, job["path"])
     stat = os.stat(job["path"])
-    change_info(job["kind"], job["file"], lambda info: info.update(size=stat.st_size, mtime=stat.st_mtime, sha256=sha256, civitai=civitai))
+    def change(info):
+        model_id = (info.get("civitai") or {}).get("model_id")
+        if info.get("sha256") != sha256 and (model_id is None or model_id != civitai.get("model_id")):
+            info.pop("user", None)
+            info.pop("favorite", None)
+        info.update(size=stat.st_size, mtime=stat.st_mtime, sha256=sha256, civitai=civitai)
+    try:
+        change_info(job["kind"], job["file"], change)
+    except (OSError, web.HTTPException) as error: # The model is there all the same; Look up asks for its data again.
+        logging.warning(f"[ModelForge] Model info of {job['file']} not saved: {getattr(error, 'text', None) or error}")
     return stat
 # The tags, stats and versions of the downloaded model's page (Model info asks again later when this fails).
 async def model_details(model_id):
@@ -562,7 +604,8 @@ def cancel_download(job_id):
     if job_id in SAVING: # Cancelling now would call a saved model "Stopped".
         return public(job)
     if task:
-        task.cancel()
+        if job["status"] == "downloading": # Once: a second stop would cut short the closing of the file.
+            task.cancel()
         job["status"] = "cancelled"
     else:
         JOBS.pop(job_id) # A finished one: cleared from the list.
@@ -582,7 +625,10 @@ def register_routes():
                                               query_flag(query, "nsfw"), query.get("cursor", "")))
     @routes.post("/modelforge/civitai/updates")
     async def civitai_updates(request):
-        return web.json_response(await check_updates())
+        answer = await check_updates()
+        if request.transport is not None and not request.transport.is_closing(): # The page that asked is still there: it is told now.
+            UNSEEN.clear()
+        return web.json_response(answer)
     @routes.post("/modelforge/civitai/download")
     async def civitai_download(request):
         body = await json_body(request)
@@ -619,7 +665,7 @@ def register_routes():
     async def models_delete(request):
         query = request.rel_url.query
         try:
-            return web.json_response(await in_thread(delete_model, query.get("kind", ""), query.get("file"), query.get("batch", "")))
+            return web.json_response(await in_thread(delete_model, query.get("kind", ""), query.get("file"), query.get("batch", ""), query_flag(query, "permanent")))
         except OSError as error:
             raise web.HTTPBadRequest(text=f"Models: can't delete: {error.strerror or error}.") from None
     @routes.post("/modelforge/models/restore")
