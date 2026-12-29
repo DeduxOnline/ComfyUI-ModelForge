@@ -225,6 +225,8 @@ def store_lookup(kind, name, info):
         return change_info(kind, name, lambda now: now.update({key: info[key] for key in LOOKUP_FIELDS if key in info}))
     except web.HTTPNotFound: # Renamed or deleted while Civitai was asked: the file under its new name is looked up anew.
         return info
+    except web.HTTPConflict as error: # Its info file can't be read, so nothing is saved: shown all the same, with the reason.
+        return {**info, "not_refreshed": error.text}
 # A model's own fields saved into its info file (the favorite flag, your notes): its name checked against the model folders first.
 def update_info(kind, name, change):
     if kind not in KINDS or not isinstance(name, str) or not name or not model_path(kind, name):

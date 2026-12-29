@@ -50,6 +50,8 @@ def test_an_info_file_that_cant_be_read_is_not_written_over(api, models):
         damaged = file.read()
     status, answer = api("POST", "/modelforge/model-favorite", {"kind": "loras", "file": "cut.safetensors", "favorite": True})
     assert status == 409 and "cut.safetensors.json" in answer
+    status, answer = api("GET", "/modelforge/model-info?kind=loras&file=cut.safetensors") # Model info still opens, and says why nothing is saved.
+    assert status == 200 and answer["sha256"] and "cut.safetensors.json" in answer["not_refreshed"]
     with open(path, encoding="utf-8") as file:
         assert file.read() == damaged
     os.remove(path)

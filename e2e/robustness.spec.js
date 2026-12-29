@@ -99,7 +99,8 @@ test.describe("@api robustness on the real server", () => {
         expect(browser.status(), damage).toBe(200);
         expect((await browser.json()).files.map((file) => file.file)).toContain("detail.safetensors");
         expect((await request.post("/modelforge/model-bases", { data: { items: [{ kind: "loras", file: "detail.safetensors" }] } })).status()).toBe(200);
-        expect((await request.get("/modelforge/model-info?kind=loras&file=detail.safetensors")).status(), damage).toBe(200); // Looked up again, written fresh.
+        expect((await request.get("/modelforge/model-info?kind=loras&file=detail.safetensors")).status(), damage).toBe(200); // Looked up again...
+        if (damage === "{oops") expect(fs.readFileSync(info, "utf8")).toBe(damage); // ...and one that can't be read is left for you to repair.
       }
     } finally {
       if (saved) fs.writeFileSync(info, saved);
