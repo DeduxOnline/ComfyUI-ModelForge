@@ -77,7 +77,8 @@ The agents in `.claude/agents` were written for the full pack: skip what they sa
   sidebar panel: change it there, not in one of them. The Civitai store is `model_store.js` (its *My models* and *Updates* are
   `model_own.js`), the downloads it starts are watched in `civitai.js`.
 - **Reuse the helpers:** `dom.js` (`element`, `addStyleOnce`, `background`, `askConfirm`, `askText`, `asking()`), `comfy.js` (`request`,
-  `toast`), `menu.js`, `theme.js` (ComfyUI's palette variables, never fixed colors), `window_memory.js`, `move_dialog.js`, `media.js`.
+  `toast`), `menu.js`, `theme.js` (ComfyUI's palette variables, never fixed colors), `window_memory.js`, `move_dialog.js`, `media.js`,
+  `card_size.js` (the card size slider).
   In Python: `http_read.py`, `files.py`, `routes.py` (`json_body` for every POST body, `in_thread` for a route's file work).
 - **Text is shown as text** (`element()`), never as HTML. Links to new tabs open with `noopener`.
 - **Line endings:** several files are CRLF. Keep each file's own.

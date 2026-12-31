@@ -872,20 +872,44 @@ for (const vue of [true, false]) {
 
     test("Sidebar panel: the slider sets the size of the cards, which stays; a double-click brings the usual one back", async ({ page }) => {
       await openPanel(page);
-      const slider = page.locator(".dfsb .size"), columns = () => page.locator(".dfsb .grid").evaluate((grid) => getComputedStyle(grid).gridTemplateColumns.split(" ").length);
+      const slider = page.locator(".dfsb .df-size"), columns = () => page.locator(".dfsb .grid").evaluate((grid) => getComputedStyle(grid).gridTemplateColumns.split(" ").length);
       const usual = await columns();
-      await slider.fill("360");
+      await slider.fill("300");
       await expect.poll(columns).toBeLessThan(usual);
       await page.getByRole("button", { name: /^ModelForge: your model files/ }).first().click();
       await expect(page.locator(".dfsb")).toHaveCount(0);
       await page.reload();
       await page.waitForFunction(() => window.app?.graph && window.app.extensionManager);
       await openPanel(page);
-      await expect(slider).toHaveValue("360");
+      await expect(slider).toHaveValue("300");
       await expect.poll(columns).toBeLessThan(usual);
       await slider.dblclick();
-      await expect(slider).toHaveValue("118");
+      await expect(slider).toHaveValue("100");
       await expect.poll(columns).toBe(usual);
+    });
+
+    test("Model browser and Civitai store: the slider sets the size of the cards, each window keeps its own", async ({ page }) => {
+      const cardWidth = (selector) => page.locator(selector).first().evaluate((card) => card.offsetWidth);
+      await openPanel(page);
+      const [panel, browser, store] = [".dfsb", ".dflb", ".dfcv"].map((name) => page.locator(`${name} .df-size`));
+      await page.locator(".dfsb .expand").click();
+      await expect(page.locator(".dflb .card").first()).toBeVisible();
+      const inBrowser = await cardWidth(".dflb .card");
+      await browser.fill("200");
+      await expect.poll(() => cardWidth(".dflb .card")).toBeGreaterThan(inBrowser * 1.4);
+      await page.locator(".dflb button", { hasText: "Close" }).click();
+      await page.locator(".dfsb .find").click();
+      await expect(store).toHaveValue("100"); // The browser's size isn't the store's.
+      await page.locator('.dfcv [data-section="mine"]').click();
+      const inStore = await cardWidth(".dfcv .grid .card");
+      await store.fill("200");
+      await expect.poll(() => cardWidth(".dfcv .grid .card")).toBeGreaterThan(inStore * 1.4);
+      await page.locator('.dfcv [data-section="updates"]').click();
+      await expect(store).toBeHidden(); // No cards there.
+      await page.locator(".dfcv .close").click();
+      await expect(panel).toHaveValue("100");
+      await page.locator(".dfsb .expand").click();
+      await expect(browser).toHaveValue("200");
     });
 
     test("Sidebar panel: a card dropped on a loader goes into it, on the empty canvas into a new one", async ({ page }) => {

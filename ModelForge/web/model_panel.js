@@ -1,5 +1,6 @@
 import { app } from "../../scripts/app.js";
 import { linked } from "./apply_settings.js";
+import { sizeSlider } from "./card_size.js";
 import { watchDownloads } from "./civitai.js";
 import { addStyleOnce, background, element } from "./dom.js";
 import { blurSwitch } from "./media.js";
@@ -23,7 +24,7 @@ const STYLE = `
 .dfsb button{background:var(--comfy-input-bg,#222);color:inherit;border:1px solid var(--border-color,#4e4e4e);border-radius:4px;padding:3px 8px;cursor:pointer;font:inherit}
 .dfsb button:hover{border-color:var(--fg-color,#fff)}.dfsb button.on{background:color-mix(in srgb,var(--primary-background,#0b8ce9) 35%,var(--comfy-menu-bg,#353535))}
 .dfsb .status{color:var(--dfsb-muted);font-size:12px;word-break:break-word}.dfsb .status button{margin-left:6px;padding:0 6px;font-size:12px}.dfsb [hidden]{display:none}
-.dfsb .grid{flex:1;min-height:0;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(var(--dfsb-size),100%),1fr));gap:7px;align-content:start;grid-auto-rows:max-content}
+.dfsb .grid{flex:1;min-height:0;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(calc(118px*var(--df-cards,1)),100%),1fr));gap:7px;align-content:start;grid-auto-rows:max-content}
 .dfsb .card{background:var(--comfy-input-bg,#222);border:1px solid var(--border-color,#4e4e4e);border-radius:6px;overflow:hidden;cursor:pointer;display:flex;flex-direction:column}
 .dfsb .card:hover,.dfsb .card:focus-visible{border-color:var(--primary-background,#0b8ce9);outline:none}
 .dfsb .pic{position:relative;aspect-ratio:1;overflow:hidden;display:flex;align-items:center;justify-content:center}.dfsb .pic img,.dfsb .pic video{width:100%;height:100%;object-fit:cover;display:block}
@@ -33,10 +34,9 @@ const STYLE = `
 .dfsb .title{padding:4px 6px 0;font-weight:600;word-break:break-word;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .dfsb .words{padding:3px 6px 5px;display:flex;flex-wrap:wrap;gap:3px}
 .dfsb .words span{max-width:100%;box-sizing:border-box;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:1px solid var(--border-color,#4e4e4e);border-radius:4px;padding:0 4px;font-size:11px;cursor:copy}
-.dfsb .size{flex:0 1 110px;min-width:60px;margin:0 0 0 auto;accent-color:var(--primary-background,#0b8ce9);cursor:pointer}.dfsb .count{color:var(--dfsb-muted)}.dfsb .grid{scrollbar-width:thin}.dfsb .none-here{grid-column:1/-1;color:var(--dfsb-muted)}
+.dfsb .count{margin-left:auto;color:var(--dfsb-muted)}.dfsb .grid{scrollbar-width:thin}.dfsb .none-here{grid-column:1/-1;color:var(--dfsb-muted)}
 `;
 const TAB = "modelforge-models", MEMORY = "panel";
-const SIZES = { min: 80, usual: 118, max: 360 }; // How wide a card is at least, in pixels: the cards of a row share what is left.
 // The loader a model dropped on an empty place gets.
 const LOADERS = { loras: "LoraLoader", checkpoints: "CheckpointLoaderSimple", diffusion_models: "UNETLoader", text_encoders: "CLIPLoader", vae: "VAELoader" };
 
@@ -169,14 +169,7 @@ function changeFilter(change) {
   keep();
   draw();
 }
-const keep = () => remember(MEMORY, { kind: current.kind, search: filters.search, sort: filters.sort, size: Number(ui.size.value), scroll: ui.scroll });
-// The slider: the cards get wider or narrower, and about the same ones stay in view.
-function resizeCards() {
-  const { grid } = ui, place = grid.scrollTop / grid.scrollHeight;
-  grid.style.setProperty("--dfsb-size", `${ui.size.value}px`);
-  if (place) grid.scrollTop = place * grid.scrollHeight;
-  keep();
-}
+const keep = () => remember(MEMORY, { kind: current.kind, search: filters.search, sort: filters.sort, scroll: ui.scroll });
 function showKind(spec) {
   if (spec === current) return;
   current = spec;
@@ -197,9 +190,6 @@ function build() {
   if (typeof last.search === "string") filters.search = last.search;
   if (Object.hasOwn(ORDERS, last.sort ?? "")) filters.sort = last.sort;
   const { status, say } = statusLine();
-  const size = element("input", { type: "range", class: "size", min: SIZES.min, max: SIZES.max, title: "Card size (double-click: the usual one)", "aria-label": "Card size", oninput: resizeCards,
-    ondblclick: () => { size.value = SIZES.usual; resizeCards(); } });
-  size.value = Number.isFinite(last.size) ? last.size : SIZES.usual;
   const select = (name) => element("select", { class: name, onchange: (event) => changeFilter({ [name]: event.target.value }) });
   const toggle = (name, title, text) => element("button", { class: name, title, onclick: () => changeFilter({ [name]: !filters[name] }) }, text);
   const search = element("input", { class: "search", placeholder: "Search by file, name, trigger word, tag or creator…", oninput: () => changeFilter({ search: search.value }) });
@@ -207,12 +197,11 @@ function build() {
   const sort = select("sort");
   sort.append(...SORTS.map(([value, label]) => element("option", { value }, label)));
   sort.value = filters.sort;
-  ui = { say, size, scroll: last.scroll ?? 0, folder: select("folder"), base: select("base"), favorites: toggle("favorites", "Show only your favorites", "★"),
+  ui = { say, scroll: last.scroll ?? 0, folder: select("folder"), base: select("base"), favorites: toggle("favorites", "Show only your favorites", "★"),
     updates: toggle("updates", "Show only the models with a newer version on Civitai (known once looked up)", "🆕"), count: element("span", { class: "count" }),
     find: element("button", { class: "find", title: "Find on Civitai and download", onclick: findModels }, "＋"),
     tabs: element("div", { class: "row tabs" }, ...BROWSERS.map((spec) => element("button", { "data-kind": spec.kind, onclick: () => showKind(spec) }, spec.plural.replace(/^./, (letter) => letter.toUpperCase())))),
     grid: element("div", { class: "grid", onscroll: () => { if (visible()) ui.scroll = ui.grid.scrollTop; } }) };
-  ui.grid.style.setProperty("--dfsb-size", `${size.value}px`);
   // The whole browser, for the selected node when it has a list of the kind.
   const expand = () => {
     const node = selectedNodes().find((item) => targetsOf(item, current).length);
@@ -222,7 +211,7 @@ function build() {
     element("div", { class: "row head" }, element("b", {}, "ModelForge"), ui.find, element("button", { class: "reload", title: "Read the folders again", onclick: () => background(show(current)) }, "↻"),
       element("button", { class: "expand", title: "Open the model browser: many files at once, compare, duplicates, look up all", onclick: expand }, "⤢")),
     ui.tabs, search, element("div", { class: "row" }, ui.folder, ui.base), element("div", { class: "row" }, sort, ui.favorites, ui.updates),
-    element("div", { class: "row" }, blurSwitch(() => draw()), size, ui.count), status, ui.grid);
+    element("div", { class: "row" }, blurSwitch(() => draw()), sizeSlider(ui.grid, "panel", () => ui.grid), ui.count), status, ui.grid);
   const again = (kind) => { if (visible() && kind === current.kind) background(show(current)); }; // Not shown: read again when it is.
   onModelsChanged(again);
   watchDownloads((_jobs, finished) => { for (const { id, kind } of finished) if (!actions.get(kind)?.ownDownloads.has(id)) again(kind); });

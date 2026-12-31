@@ -1,5 +1,6 @@
 import { app } from "../../scripts/app.js";
 import { addStyleOnce, askConfirm, asking, askText, background, element, openLink } from "./dom.js";
+import { sizeSlider } from "./card_size.js";
 import { pollDownloads, startDownload, stopDownload, watchDownloads } from "./civitai.js";
 import { blurSwitch, civitaiMedia } from "./media.js";
 import { closeMenu, menuOpen } from "./menu.js";
@@ -46,8 +47,8 @@ const STYLE = `
 .dfcv label{display:flex;gap:6px;align-items:center}.dfcv .muted{color:var(--dfcv-muted);font-size:13px;overflow-wrap:anywhere}.dfcv .status{font-size:13px;min-height:18px;flex:1}.dfcv .hint{padding:0 24px}.dfcv .hint:empty{display:none}
 .dfcv .view{flex:1;overflow:auto;min-height:0;display:flex;flex-direction:column;gap:26px;padding:10px 24px 24px}.dfcv .view .view{padding:0}.dfcv .view>*{flex:none}.dfcv .view[data-own=mine]{gap:14px}
 .dfcv .shelf-head{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px}.dfcv .shelf-head h3{flex:1}.dfcv .shelf .cards{display:flex;gap:14px;overflow-x:auto;padding-bottom:8px;min-height:120px}
-.dfcv .shelf .card{flex:0 0 190px}.dfcv .shelf.lead .card{flex-basis:max(240px,calc((100% - 42px)/4))}.dfcv .shelf.lead .pic{aspect-ratio:16/10}.dfcv :is(.shelf.lead,[data-own=mine]) .pic img{object-position:50% 20%}.dfcv .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px;align-content:start}
-.dfcv [data-own=mine] .grid{grid-template-columns:repeat(auto-fill,minmax(210px,1fr))}.dfcv [data-own=mine] .pic{aspect-ratio:4/3}.dfcv [data-own=mine] .action:last-child button.go{flex:1}
+.dfcv .shelf .card{flex:0 0 min(calc(190px*var(--df-cards,1)),100%)}.dfcv .shelf.lead .card{flex-basis:min(calc(max(240px,(100% - 42px)/4)*var(--df-cards,1)),100%)}.dfcv .shelf.lead .pic{aspect-ratio:16/10}.dfcv :is(.shelf.lead,[data-own=mine]) .pic img{object-position:50% 20%}.dfcv .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(calc(190px*var(--df-cards,1)),100%),1fr));gap:14px;align-content:start}
+.dfcv [data-own=mine] .grid{grid-template-columns:repeat(auto-fill,minmax(min(calc(210px*var(--df-cards,1)),100%),1fr))}.dfcv [data-own=mine] .pic{aspect-ratio:4/3}.dfcv [data-own=mine] .action:last-child button.go{flex:1}
 .dfcv .card{background:var(--dfcv-card);border:1px solid var(--dfcv-line);border-radius:10px;overflow:hidden;display:flex;flex-direction:column;min-width:0}
 .dfcv .pic{aspect-ratio:1;background:var(--dfcv-field);display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative;cursor:pointer}
 .dfcv .pic img,.dfcv .pic video{width:100%;height:100%;object-fit:cover;display:block}.dfcv .pic .none{font-size:40px;opacity:.35}.dfcv .pic .blur{filter:blur(22px)}
@@ -581,10 +582,12 @@ export async function openStore(spec, files, usesOf = () => null) {
   document.addEventListener("keydown", onKey, true);
   for (const control of tabs) control.classList.add("searching");
   baseSelect.classList.add("in-store");
+  const cardSize = sizeSlider(dialog, "store", () => views.at(-1).root);
+  cardSize.classList.add("searching"); // Updates has no cards.
   dialog.append(
     element("div", { class: "top head" }, element("h2", {}, "Civitai store"), element("div", { class: "sections" }, ...sections),
       element("div", { class: "search searching" }, query, element("button", { class: "in-store", onclick: search }, "Search")), element("div", { class: "tools" }, keyButton, element("button", { class: "close", title: "Close (Esc)", "aria-label": "Close", onclick: close }, "✕"))),
-    element("div", { class: "top" }, ...tabs, element("span", { class: "gap" }), baseSelect, element("label", { class: "in-store", title: "Also show models Civitai marks as NSFW" }, nsfw, "NSFW"), blurToggle),
+    element("div", { class: "top" }, ...tabs, element("span", { class: "gap" }), baseSelect, element("label", { class: "in-store", title: "Also show models Civitai marks as NSFW" }, nsfw, "NSFW"), blurToggle, cardSize),
     element("div", { class: "top note" }, backButton, status, element("label", { class: "muted in-store" }, "Save to folder:", folder), folderList),
     hint, place, jobsBox);
   back.append(dialog);
