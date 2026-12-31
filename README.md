@@ -154,8 +154,9 @@ The **ModelForge** tab in ComfyUI's sidebar shows your models beside the canvas,
 - **Search** (file, name, trigger words, tags or creator), a folder and a base model filter, sorting, **★** for your favorites and **🆕** for the models with a newer version on Civitai.
 - **Right-click a card** for Model info, a Civitai lookup, the star, the file name, the newer version's download, **✎ Rename**, **⇄ Move** and **🗑 Delete**, with the same **↶ Undo** as in the [model browsers](#managing-model-files-find-on-civitai-rename-delete). Loaders in the open graph that use a renamed or moved model follow it to its new name.
 - **＋** opens the [Civitai store](#managing-model-files-find-on-civitai-rename-delete), to find and install models, **↻** reads the folders again, and **⤢** opens the whole [model browser](#model-browsers), for many files at once, comparing, duplicates and **Look up all**.
+- **The slider** above the cards makes them larger or smaller; a double-click on it brings the usual size back.
 
-The panel opens with the kind, search, order and place you left it at.
+The panel opens with the kind, search, order, card size and place you left it at.
 
 ## Development
 

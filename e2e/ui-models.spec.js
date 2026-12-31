@@ -870,6 +870,24 @@ for (const vue of [true, false]) {
       await expect(page.locator('.dfsb .tabs button[data-kind="text_encoders"]')).toHaveClass(/on/);
     });
 
+    test("Sidebar panel: the slider sets the size of the cards, which stays; a double-click brings the usual one back", async ({ page }) => {
+      await openPanel(page);
+      const slider = page.locator(".dfsb .size"), columns = () => page.locator(".dfsb .grid").evaluate((grid) => getComputedStyle(grid).gridTemplateColumns.split(" ").length);
+      const usual = await columns();
+      await slider.fill("360");
+      await expect.poll(columns).toBeLessThan(usual);
+      await page.getByRole("button", { name: /^ModelForge: your model files/ }).first().click();
+      await expect(page.locator(".dfsb")).toHaveCount(0);
+      await page.reload();
+      await page.waitForFunction(() => window.app?.graph && window.app.extensionManager);
+      await openPanel(page);
+      await expect(slider).toHaveValue("360");
+      await expect.poll(columns).toBeLessThan(usual);
+      await slider.dblclick();
+      await expect(slider).toHaveValue("118");
+      await expect.poll(columns).toBe(usual);
+    });
+
     test("Sidebar panel: a card dropped on a loader goes into it, on the empty canvas into a new one", async ({ page }) => {
       const [loader] = await addNodes(page, [{ type: "VAELoader", pos: [650, 120] }, { type: "LoraLoader", pos: [650, 420] }]).then((ids) => [ids[1]]);
       await openPanel(page);
