@@ -24,7 +24,7 @@ const STYLE = `
 .dflb-back{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:10000;display:flex;align-items:center;justify-content:center}
 .dflb{background:#353535;color:#ddd;border:1px solid #555;border-radius:10px;width:min(1400px,96vw);height:min(900px,92vh);display:flex;flex-direction:column;padding:14px 16px;font:14px system-ui,sans-serif;box-shadow:0 10px 40px #000a;box-sizing:border-box}
 .dflb h2{margin:0 0 10px;font-size:20px;color:#fff}.dflb .top{display:flex;gap:8px;margin-bottom:10px;align-items:center;flex-wrap:wrap}
-.dflb input,.dflb select{background:#262626;color:#eee;border:1px solid #555;border-radius:4px;padding:6px 8px;font:inherit}.dflb .top input:not([type]){flex:1;min-width:160px}
+.dflb input:not([type]),.dflb select{background:#262626;color:#eee;border:1px solid #555;border-radius:4px;padding:6px 8px;font:inherit}.dflb .top input:not([type]){flex:1;min-width:160px}
 .dflb button{background:#222;color:#eee;border:1px solid #666;border-radius:6px;padding:5px 12px;cursor:pointer;font:inherit}.dflb button:hover{background:#2c2c2c}
 .dflb button:disabled{opacity:.5;cursor:default}.dflb button.go{border-color:#4a7a4a;color:#bfe8bf}
 .dflb .main{display:flex;gap:12px;flex:1;min-height:0}.dflb .tree{width:230px;flex:none;overflow:auto;border:1px solid #4a4a4a;border-radius:6px;padding:6px}
@@ -43,7 +43,7 @@ const STYLE = `
 .dflb .batch{display:flex;gap:6px;align-items:center;flex-wrap:wrap;background:#3d3a2a;border:1px solid #6b5e2c;border-radius:6px;padding:5px 8px;margin-bottom:8px}
 .dflb .batch[hidden]{display:none}.dflb .batch .count{font-weight:600;color:#ffd24a;margin-right:6px}.dflb .batch button{padding:3px 10px;font-size:13px}
 .dflb button.select-mode.on{border-color:#ffd24a;color:#ffd24a}.dflb .cards{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0}.dflb .cards .grid{min-height:0}.dflb .pic .fav:hover{background:#000d}.dflb .tree .row.favs .name{color:#ffd24a}.dflb .tree .row .name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dflb .tree button{padding:0 6px;font-size:12px}
-.dflb .grid{flex:1;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(calc(200px*var(--df-cards,1)),100%),1fr));gap:10px;align-content:start;grid-auto-rows:max-content}
+.dflb .grid{flex:1;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(200px*var(--df-cards),100%),1fr));gap:10px;align-content:start;grid-auto-rows:max-content}
 .dflb .card{background:#2a2a2a;border:1px solid #474747;border-radius:8px;overflow:hidden;display:flex;flex-direction:column}.dflb .card.sel{border-color:#6a9ad8}
 .dflb .pic{aspect-ratio:3/4;background:#1e1e1e;display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative}
 .dflb .pic img,.dflb .pic video{width:100%;height:100%;object-fit:cover;display:block}.dflb .pic .none{font-size:40px;opacity:.35}
@@ -544,7 +544,7 @@ export async function openBrowser(node, spec, target = targetOf(node, spec)) {
   back.append(dialog);
   dialog.append(
     heading,
-    element("div", { class: "top" }, search, base, tagFilter, sort, dupesButton, updatesButton, selectMode, lookAll, blurToggle, sizeSlider(grid, "browser", () => grid),
+    element("div", { class: "top" }, search, base, tagFilter, sort, dupesButton, updatesButton, selectMode, lookAll, blurToggle, sizeSlider(grid, "browser"),
       ...(spec.manage && spec.civitai !== false ? [element("button", { class: "go find", title: `Search Civitai and download ${spec.plural} into models/${kind}`, onclick: () => background(openStore(spec, files, storeUse)) }, "＋ Find on Civitai")] : []),
       keysButton(`${spec.title} Browser`, KEYS), element("button", { onclick: close }, "Close")),
     element("div", { class: "top" }, element("span", { class: "muted" }, hint), status),

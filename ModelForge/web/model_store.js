@@ -30,7 +30,7 @@ const MEMORY = "store";
 
 const STYLE = `
 .dfcv-back{position:fixed;inset:0;background:rgb(0 0 0/.6);z-index:10000;display:flex;align-items:center;justify-content:center}
-.dfcv{--dfcv-fg:var(--fg-color,#fff);--dfcv-muted:color-mix(in srgb,var(--descrip-text,#999) 80%,var(--dfcv-fg));--dfcv-line:var(--border-color,#4e4e4e);--dfcv-field:var(--comfy-input-bg,#222);--dfcv-go:var(--primary-background,#0b8ce9);
+.dfcv{--dfcv-width:190px;--dfcv-fg:var(--fg-color,#fff);--dfcv-muted:color-mix(in srgb,var(--descrip-text,#999) 80%,var(--dfcv-fg));--dfcv-line:var(--border-color,#4e4e4e);--dfcv-field:var(--comfy-input-bg,#222);--dfcv-go:var(--primary-background,#0b8ce9);
   --dfcv-full:color-mix(in srgb,var(--dfcv-go) 78%,#000);--dfcv-on:color-mix(in srgb,var(--dfcv-go) 35%,var(--dfcv-field));--dfcv-link:color-mix(in srgb,var(--dfcv-go) 55%,var(--dfcv-fg));--dfcv-card:color-mix(in srgb,var(--comfy-menu-bg,#353535) 70%,var(--dfcv-field));
   background:var(--comfy-menu-bg,#353535);color:var(--dfcv-fg);border:1px solid var(--dfcv-line);border-radius:10px;width:min(1300px,95vw);height:min(920px,94vh);display:flex;flex-direction:column;overflow:hidden;
   font:14px/1.4 var(--font-inter,Inter,sans-serif);box-shadow:0 10px 40px rgb(0 0 0/.6);box-sizing:border-box}
@@ -47,8 +47,8 @@ const STYLE = `
 .dfcv label{display:flex;gap:6px;align-items:center}.dfcv .muted{color:var(--dfcv-muted);font-size:13px;overflow-wrap:anywhere}.dfcv .status{font-size:13px;min-height:18px;flex:1}.dfcv .hint{padding:0 24px}.dfcv .hint:empty{display:none}
 .dfcv .view{flex:1;overflow:auto;min-height:0;display:flex;flex-direction:column;gap:26px;padding:10px 24px 24px}.dfcv .view .view{padding:0}.dfcv .view>*{flex:none}.dfcv .view[data-own=mine]{gap:14px}
 .dfcv .shelf-head{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px}.dfcv .shelf-head h3{flex:1}.dfcv .shelf .cards{display:flex;gap:14px;overflow-x:auto;padding-bottom:8px;min-height:120px}
-.dfcv .shelf .card{flex:0 0 min(calc(190px*var(--df-cards,1)),100%)}.dfcv .shelf.lead .card{flex-basis:min(calc(max(240px,(100% - 42px)/4)*var(--df-cards,1)),100%)}.dfcv .shelf.lead .pic{aspect-ratio:16/10}.dfcv :is(.shelf.lead,[data-own=mine]) .pic img{object-position:50% 20%}.dfcv .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(calc(190px*var(--df-cards,1)),100%),1fr));gap:14px;align-content:start}
-.dfcv [data-own=mine] .grid{grid-template-columns:repeat(auto-fill,minmax(min(calc(210px*var(--df-cards,1)),100%),1fr))}.dfcv [data-own=mine] .pic{aspect-ratio:4/3}.dfcv [data-own=mine] .action:last-child button.go{flex:1}
+.dfcv .shelf .card{flex:0 0 min(var(--dfcv-width)*var(--df-cards),100%)}.dfcv .shelf.lead .card{flex-basis:min(max(240px,(100% - 42px)/4)*var(--df-cards),100%)}.dfcv .shelf.lead .pic{aspect-ratio:16/10}.dfcv :is(.shelf.lead,[data-own=mine]) .pic img{object-position:50% 20%}.dfcv .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(var(--dfcv-width)*var(--df-cards),100%),1fr));gap:14px;align-content:start}
+.dfcv [data-own=mine]{--dfcv-width:210px}.dfcv [data-own=mine] .pic{aspect-ratio:4/3}.dfcv [data-own=mine] .action:last-child button.go{flex:1}
 .dfcv .card{background:var(--dfcv-card);border:1px solid var(--dfcv-line);border-radius:10px;overflow:hidden;display:flex;flex-direction:column;min-width:0}
 .dfcv .pic{aspect-ratio:1;background:var(--dfcv-field);display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative;cursor:pointer}
 .dfcv .pic img,.dfcv .pic video{width:100%;height:100%;object-fit:cover;display:block}.dfcv .pic .none{font-size:40px;opacity:.35}.dfcv .pic .blur{filter:blur(22px)}
@@ -66,7 +66,7 @@ const STYLE = `
 .dfcv [data-own=updates] .shelf-head h3{font-size:22px}.dfcv .updates{display:flex;flex-direction:column;gap:24px}.dfcv .updates h3{margin-bottom:4px;font-size:14px;color:var(--dfcv-muted)}.dfcv .update{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:center;padding:16px 0;border-top:1px solid var(--dfcv-line)}
 .dfcv .update .pic{width:76px;flex:none;border-radius:12px}.dfcv .update .pic :is(.base,.fav){display:none}.dfcv .update .who{flex:1 1 260px;min-width:0;display:flex;flex-direction:column;gap:3px;align-items:flex-start}.dfcv .update .title{font-weight:600;font-size:16px}
 .dfcv .update .news{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}.dfcv .update .action{min-width:220px;justify-content:flex-end}
-.dfcv:is([data-view=mine],[data-view=updates]) .in-store,.dfcv[data-view=updates] .searching,.dfcv:not([data-view=mine]) [data-kind=text_encoders]{display:none}
+.dfcv:is([data-view=mine],[data-view=updates]) .in-store,.dfcv[data-view=updates] .not-updates,.dfcv:not([data-view=mine]) [data-kind=text_encoders]{display:none}
 .dfcv .more{align-self:center}.dfcv .jobs{max-height:140px;overflow:auto;border-top:1px solid var(--dfcv-line);padding:8px 24px;display:flex;flex-direction:column;gap:4px}.dfcv .jobs:empty{display:none}
 .dfcv .job{display:flex;gap:8px;align-items:center;font-size:13px}.dfcv .job .name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dfcv .job progress{width:180px}
 .dfcv .job.error .state{color:var(--error-text,#ff4444)}.dfcv .job button{padding:1px 10px;min-height:26px;font-size:12px}
@@ -580,13 +580,13 @@ export async function openStore(spec, files, usesOf = () => null) {
   nsfw.addEventListener("change", restart);
   back.addEventListener("mousedown", (event) => { if (event.target === back) close(); });
   document.addEventListener("keydown", onKey, true);
-  for (const control of tabs) control.classList.add("searching");
+  for (const control of tabs) control.classList.add("not-updates");
   baseSelect.classList.add("in-store");
   const cardSize = sizeSlider(dialog, "store", () => views.at(-1).root);
-  cardSize.classList.add("searching"); // Updates has no cards.
+  cardSize.classList.add("not-updates");
   dialog.append(
     element("div", { class: "top head" }, element("h2", {}, "Civitai store"), element("div", { class: "sections" }, ...sections),
-      element("div", { class: "search searching" }, query, element("button", { class: "in-store", onclick: search }, "Search")), element("div", { class: "tools" }, keyButton, element("button", { class: "close", title: "Close (Esc)", "aria-label": "Close", onclick: close }, "✕"))),
+      element("div", { class: "search not-updates" }, query, element("button", { class: "in-store", onclick: search }, "Search")), element("div", { class: "tools" }, keyButton, element("button", { class: "close", title: "Close (Esc)", "aria-label": "Close", onclick: close }, "✕"))),
     element("div", { class: "top" }, ...tabs, element("span", { class: "gap" }), baseSelect, element("label", { class: "in-store", title: "Also show models Civitai marks as NSFW" }, nsfw, "NSFW"), blurToggle, cardSize),
     element("div", { class: "top note" }, backButton, status, element("label", { class: "muted in-store" }, "Save to folder:", folder), folderList),
     hint, place, jobsBox);

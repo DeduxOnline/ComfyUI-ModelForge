@@ -878,8 +878,7 @@ for (const vue of [true, false]) {
       await expect.poll(columns).toBeLessThan(usual);
       await page.getByRole("button", { name: /^ModelForge: your model files/ }).first().click();
       await expect(page.locator(".dfsb")).toHaveCount(0);
-      await page.reload();
-      await page.waitForFunction(() => window.app?.graph && window.app.extensionManager);
+      await openComfy(page, { vue });
       await openPanel(page);
       await expect(slider).toHaveValue("300");
       await expect.poll(columns).toBeLessThan(usual);

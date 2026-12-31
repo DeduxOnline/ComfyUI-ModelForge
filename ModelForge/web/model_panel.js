@@ -24,7 +24,7 @@ const STYLE = `
 .dfsb button{background:var(--comfy-input-bg,#222);color:inherit;border:1px solid var(--border-color,#4e4e4e);border-radius:4px;padding:3px 8px;cursor:pointer;font:inherit}
 .dfsb button:hover{border-color:var(--fg-color,#fff)}.dfsb button.on{background:color-mix(in srgb,var(--primary-background,#0b8ce9) 35%,var(--comfy-menu-bg,#353535))}
 .dfsb .status{color:var(--dfsb-muted);font-size:12px;word-break:break-word}.dfsb .status button{margin-left:6px;padding:0 6px;font-size:12px}.dfsb [hidden]{display:none}
-.dfsb .grid{flex:1;min-height:0;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(calc(118px*var(--df-cards,1)),100%),1fr));gap:7px;align-content:start;grid-auto-rows:max-content}
+.dfsb .grid{flex:1;min-height:0;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(118px*var(--df-cards),100%),1fr));gap:7px;align-content:start;grid-auto-rows:max-content}
 .dfsb .card{background:var(--comfy-input-bg,#222);border:1px solid var(--border-color,#4e4e4e);border-radius:6px;overflow:hidden;cursor:pointer;display:flex;flex-direction:column}
 .dfsb .card:hover,.dfsb .card:focus-visible{border-color:var(--primary-background,#0b8ce9);outline:none}
 .dfsb .pic{position:relative;aspect-ratio:1;overflow:hidden;display:flex;align-items:center;justify-content:center}.dfsb .pic img,.dfsb .pic video{width:100%;height:100%;object-fit:cover;display:block}
@@ -211,7 +211,7 @@ function build() {
     element("div", { class: "row head" }, element("b", {}, "ModelForge"), ui.find, element("button", { class: "reload", title: "Read the folders again", onclick: () => background(show(current)) }, "↻"),
       element("button", { class: "expand", title: "Open the model browser: many files at once, compare, duplicates, look up all", onclick: expand }, "⤢")),
     ui.tabs, search, element("div", { class: "row" }, ui.folder, ui.base), element("div", { class: "row" }, sort, ui.favorites, ui.updates),
-    element("div", { class: "row" }, blurSwitch(() => draw()), sizeSlider(ui.grid, "panel", () => ui.grid), ui.count), status, ui.grid);
+    element("div", { class: "row" }, blurSwitch(() => draw()), sizeSlider(ui.grid, "panel"), ui.count), status, ui.grid);
   const again = (kind) => { if (visible() && kind === current.kind) background(show(current)); }; // Not shown: read again when it is.
   onModelsChanged(again);
   watchDownloads((_jobs, finished) => { for (const { id, kind } of finished) if (!actions.get(kind)?.ownDownloads.has(id)) again(kind); });
