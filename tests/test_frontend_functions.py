@@ -121,7 +121,7 @@ def test_a_model_size_is_read_as_the_server_does():
 @needs_node
 def test_the_question_before_a_delete_promises_undo_only_where_there_is_one():
     kept, lost = {"undoable": True}, {"undoable": False}
-    notes = run(js_source("model_browser.js", "deleteNote"), "deleteNote", [[[kept]], [[kept, kept]], [[lost]], [[kept, lost]]])
+    notes = run(js_source("model_files.js", "deleteNote"), "deleteNote", [[[kept]], [[kept, kept]], [[lost]], [[kept, lost]]])
     assert "Undo brings it back" in notes[0] and "Undo brings them back" in notes[1]
     assert notes[2].startswith("This is permanent, without ↶ Undo:") and notes[3].startswith("This is permanent, without ↶ Undo for 1 of them:")
 
@@ -141,3 +141,19 @@ console.log(JSON.stringify([result, text.widgets[0].value, sampler.widgets[0].va
     result, prompt, seed, steps = json.loads(subprocess.run(["node", "-"], input=script, capture_output=True, text=True, check=True, encoding="utf-8").stdout)
     assert (prompt, seed, steps) == ("old", 1, 30) and result["done"] == ["steps in KSampler"]
     assert result["skipped"] == ["positive prompt (the text of CLIPTextEncode comes from a link)", "seed 5 (comes from a link in KSampler)"]
+
+
+@needs_node
+def test_a_search_finds_every_word_somewhere_in_a_model():
+    ink = {"file": "style/ink.safetensors", "name": "Ink - v2", "base_model": "Illustrious", "creator": "inkmaker", "trigger_words": ["ink style"], "tags": ["Lineart"]}
+    bare = {"file": "x.safetensors", "trigger_words": []} # Nothing known of it yet.
+    cases = [[ink, ""], [ink, "  "], [ink, "LINEART illus"], [ink, "ink missing"], [ink, "inkmaker style/"], [bare, "x"], [bare, "ink"]]
+    assert run(js_source("model_files.js", "matchesSearch"), "matchesSearch", cases) == [True, True, True, False, True, True, False]
+
+
+@needs_node
+def test_folders_of_a_list_and_what_is_in_them():
+    entry = lambda file: {"file": file}
+    source = js_source("model_files.js", "pathParts", "folderOf", "inFolder")
+    cases = [[entry("a/b/x.pt"), ""], [entry("a/b/x.pt"), "a"], [entry("a\\b\\x.pt"), "a/b"], [entry("ab/x.pt"), "a"], [entry("x.pt"), "a"]]
+    assert run(source, "inFolder", cases) == [True, True, True, False, False]

@@ -678,5 +678,102 @@ for (const vue of [true, false]) {
         { sampler_name: "dpmpp_2m_sde", scheduler: "exponential" }, { sampler_name: "euler_ancestral", scheduler: null }, { width: 832, height: 1216, steps: 28, cfg: 5.5 }]);
       expect(latent).toBeTruthy();
     });
+
+    // The sidebar panel. The graph's nodes are put to the right of it.
+    const openPanel = async (page) => {
+      await page.getByRole("button", { name: /^ModelForge: your model files/ }).first().click();
+      await expect(page.locator(".dfsb .card").first()).toBeVisible();
+    };
+    const select = (page, ids) => page.evaluate((ids) => window.app.canvas.selectItems(ids.map((id) => window.app.graph.getNodeById(id))), ids);
+
+    test("Sidebar panel: finds a model and puts it in the selected node", async ({ page }) => {
+      const [loader, clip] = await addNodes(page, [{ type: "LoraLoader", pos: [650, 120] }, { type: "DualCLIPLoader", pos: [650, 420] }]);
+      const before = await widgetValue(page, loader, "lora_name");
+      await openPanel(page);
+      await page.locator(".dfsb .search").fill("ink");
+      const ink = page.locator('.dfsb .card[data-file$="ink.safetensors"]');
+      await expect(page.locator(".dfsb .card")).toHaveCount(1);
+      await select(page, []);
+      await ink.locator(".title").click(); // Nothing selected: nothing changes, and it says why.
+      await expect(page.locator(".dfsb .status")).toContainText("Select a node with a list of LoRAs first");
+      expect(await widgetValue(page, loader, "lora_name")).toBe(before);
+      await select(page, [loader]);
+      await ink.locator(".title").click();
+      await expect.poll(() => widgetValue(page, loader, "lora_name")).toMatch(/style[\\/]ink\.safetensors/);
+      await expect(page.locator(".dfsb .status")).toContainText("ink is now in");
+      await page.locator(".dfsb .search").fill("");
+      // Another kind; a node with two lists asks which.
+      await page.locator('.dfsb .tabs button[data-kind="text_encoders"]').click();
+      const t5 = page.locator('.dfsb .card[data-file="t5xxl_fp16.safetensors"]');
+      await expect(page.locator(".dfsb .card")).toHaveCount(2);
+      await t5.locator(".title").click();
+      await expect(page.locator(".dfsb .status")).toContainText("has no list of text encoders");
+      await select(page, [clip]);
+      await t5.locator(".title").click();
+      await page.locator(".df-menu button", { hasText: "clip_name2" }).click();
+      await expect.poll(() => widgetValue(page, clip, "clip_name2")).toBe("t5xxl_fp16.safetensors");
+      // ⤢: the whole browser, for the selected node.
+      await page.locator(".dfsb .expand").click();
+      await expect(page.locator(".dflb h2")).toHaveText("Text Encoder Browser");
+      await expect(page.locator(".dflb .card button.go")).toHaveCount(2);
+      await page.keyboard.press("Escape");
+      // Closed and opened again: where it was.
+      await page.getByRole("button", { name: /^ModelForge: your model files/ }).first().click();
+      await expect(page.locator(".dfsb")).toHaveCount(0);
+      await openPanel(page);
+      await expect(page.locator('.dfsb .tabs button[data-kind="text_encoders"]')).toHaveClass(/on/);
+    });
+
+    test("Sidebar panel: a card dropped on a loader goes into it, on the empty canvas into a new one", async ({ page }) => {
+      const [loader] = await addNodes(page, [{ type: "VAELoader", pos: [650, 120] }, { type: "LoraLoader", pos: [650, 420] }]).then((ids) => [ids[1]]);
+      await openPanel(page);
+      const canvas = page.locator("#graph-canvas"), glow = page.locator('.dfsb .card[data-file$="pony_glow.safetensors"]');
+      const settle = () => page.evaluate(() => { window.app.canvas.emitBeforeChange(); window.app.canvas.emitAfterChange(); }); // ComfyUI's Undo knows the graph as it is.
+      await settle();
+      const before = await widgetValue(page, loader, "lora_name");
+      const drop = (x, y) => (vue && y !== 640 ? glow.dragTo(page.locator(`[data-node-id="${loader}"]`)) : glow.dragTo(canvas, { targetPosition: { x, y } }));
+      await drop(700, 440);
+      await expect.poll(() => widgetValue(page, loader, "lora_name")).toMatch(/pony_glow\.safetensors/);
+      await page.evaluate(() => window.app.extensionManager.command.execute("Comfy.Undo"));
+      await expect.poll(() => widgetValue(page, loader, "lora_name")).toBe(before);
+      await drop(1050, 640);
+      const loaders = () => page.evaluate(() => window.app.graph.nodes.filter((node) => node.type === "LoraLoader").map((node) => ({ x: Math.round(node.pos[0]), file: node.widgets[0].value })));
+      await expect.poll(async () => (await loaders()).length).toBe(2);
+      const made = (await loaders()).at(-1);
+      expect(made.file).toMatch(/pony_glow\.safetensors/);
+      expect(Math.abs(made.x - 1050)).toBeLessThan(20);
+    });
+
+    test("Sidebar panel: the star, rename and delete with ↶ Undo", async ({ page }) => {
+      const name = `panel_${vue ? "vue" : "classic"}`, lora = (file) => basePath("models", "loras", `${file}.safetensors`);
+      writeFile(`models/loras/${name}.safetensors`, name);
+      try {
+        const [loader] = await addNodes(page, [{ type: "LoraLoader", pos: [650, 120], widgets: { lora_name: `${name}.safetensors` } }]);
+        await openPanel(page);
+        await page.locator(".dfsb .search").fill(name);
+        const card = (file) => page.locator(`.dfsb .card[data-file="${file}.safetensors"]`), status = page.locator(".dfsb .status");
+        await card(name).locator(".fav").click();
+        await expect(card(name).locator(".fav")).toHaveText("★");
+        await page.locator(".dfsb button.favorites").click();
+        await expect(page.locator(".dfsb .card")).toHaveCount(1);
+        await page.locator(".dfsb button.favorites").click();
+        await answerQuestions(page, ({ prompt }) => (prompt ? `${name}_new` : true));
+        const pick = async (file, item) => {
+          await card(file).locator(".title").click({ button: "right" });
+          await page.locator(".df-menu button", { hasText: item }).click();
+        };
+        await pick(name, "Rename");
+        await expect(card(`${name}_new`)).toBeVisible();
+        await expect.poll(() => widgetValue(page, loader, "lora_name")).toBe(`${name}_new.safetensors`); // The loader follows it.
+        await pick(`${name}_new`, "Delete");
+        await expect(status).toContainText(`Deleted ${name}_new.safetensors.`);
+        expect(fs.existsSync(lora(`${name}_new`))).toBe(false);
+        await status.locator("button.undo").click();
+        await expect(card(`${name}_new`)).toBeVisible();
+        expect(fs.existsSync(lora(`${name}_new`))).toBe(true);
+      } finally {
+        for (const file of [name, `${name}_new`]) fs.rmSync(lora(file), { force: true });
+      }
+    });
   });
 }

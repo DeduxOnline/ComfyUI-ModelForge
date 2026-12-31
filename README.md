@@ -7,14 +7,14 @@
 [![Vulnerabilities](https://sonarcloud.io/api/project_badges/measure?project=DeduxOnline_ComfyUI-DiceForge&token=5ba0aa0425a57e69209e90956cf4d0d507626169&metric=vulnerabilities)](https://sonarcloud.io/summary/new_code?id=DeduxOnline_ComfyUI-DiceForge)
 [![Duplicated lines](https://sonarcloud.io/api/project_badges/measure?project=DeduxOnline_ComfyUI-DiceForge&token=5ba0aa0425a57e69209e90956cf4d0d507626169&metric=duplicated_lines_density)](https://sonarcloud.io/summary/new_code?id=DeduxOnline_ComfyUI-DiceForge)
 
-**Tools for model files in ComfyUI.** ModelForge has no nodes of its own: it adds tools to ComfyUI's right-click menus, for ComfyUI's nodes and other packs'. [Model browsers](#model-browsers) with Civitai previews and downloads, [Model info](#model-info) and a [KSampler preset](#ksampler-preset).
+**Tools for model files in ComfyUI.** ModelForge has no nodes of its own: it adds tools to ComfyUI's right-click menus, for ComfyUI's nodes and other packs', and a tab to its sidebar. [Model browsers](#model-browsers) with Civitai previews and downloads, a [sidebar panel](#sidebar-panel) with your models beside the canvas, [Model info](#model-info) and a [KSampler preset](#ksampler-preset).
 
 Its nodes moved to their own packs: the prompt nodes and tools to [TagForge](https://github.com/DeduxOnline/ComfyUI-TagForge), image sizes, Random Image and Variation Seed to [ResolutionForge](https://github.com/DeduxOnline/ComfyUI-ResolutionForge).
 
 ## Contents
 
 - [Installation](#installation)
-- [KSampler preset](#ksampler-preset) · [Model info](#model-info) · [Model browsers](#model-browsers)
+- [KSampler preset](#ksampler-preset) · [Model info](#model-info) · [Model browsers](#model-browsers) · [Sidebar panel](#sidebar-panel)
 - [Development](#development) ([tests](#tests), [releasing](#releasing))
 
 ## Installation
@@ -140,6 +140,18 @@ Cards, previews, folder tree, search, filters, Civitai lookups, **＋ Find on Ci
 The same browser for the files of `models/text_encoders` and `models/vae`. Right-click **Load CLIP** or **DualCLIPLoader** (one entry per text encoder list) and choose **Browse text encoders**, or **Load VAE** for **Browse VAEs**. **Use** puts the file in the list the browser was opened for. Cards, folders, search, favorites, Model info, **✎**, **⇄** and **🗑** work as in the other browsers. **＋ Find on Civitai** is in the VAE Browser only: Civitai has no model type for text encoders.
 
 The browsers are offered for every node whose list holds model files, whatever the node pack. They also work when another extension keeps the list in its own form, or when ComfyUI's experimental Asset API replaces the list: then the current file is enough, as for Model info.
+
+### Sidebar panel
+
+The **ModelForge** tab in ComfyUI's sidebar shows your models beside the canvas, without a node to start from: LoRAs, checkpoints, diffusion models, text encoders or VAEs, as small cards with a picture, the name, the base model and the first trigger words (a click on one copies it).
+
+- **Click a card** to put the model in the selected node. A node with several lists of the kind (DualCLIPLoader), or several selected nodes, ask which one. With no such node selected nothing changes, and the panel says so.
+- **Drag a card onto the canvas**: on a loader, the model goes into it; on an empty place, a new loader with the model is added there (Load LoRA, Load Checkpoint, Load Diffusion Model, Load CLIP or Load VAE). ComfyUI's Undo (Ctrl+Z) takes either back.
+- **Search** (file, name, trigger words, tags or creator), a folder and a base model filter, sorting, **★** for your favorites and **🆕** for the models with a newer version on Civitai.
+- **Right-click a card** for Model info, a Civitai lookup, the star, the file name, the newer version's download, **✎ Rename**, **⇄ Move** and **🗑 Delete**, with the same **↶ Undo** as in the [model browsers](#managing-model-files-find-on-civitai-rename-delete). Loaders in the open graph that use a renamed or moved model follow it to its new name.
+- **＋** finds and downloads models on Civitai, **↻** reads the folders again, and **⤢** opens the whole [model browser](#model-browsers), for many files at once, comparing, duplicates and **Look up all**.
+
+The panel opens with the kind, search, order and place you left it at.
 
 ## Development
 

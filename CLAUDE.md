@@ -72,7 +72,9 @@ The agents in `.claude/agents` were written for the full pack: skip what they sa
 ## Frontend
 
 - **Stay inside ComfyUI's design:** extra tools go in the node's right-click menu (`getNodeMenuItems`) or a window it opens, after the core
-  items; short names, no emoji.
+  items; short names, no emoji. The one exception is the ModelForge tab of the sidebar (`model_panel.js`), which the author asked for.
+- **What is done with a model file** (rename, move, delete, ↶ Undo, the star, the newer version) is in `model_files.js`, for the browsers and the
+  sidebar panel: change it there, not in one of them.
 - **Reuse the helpers:** `dom.js` (`element`, `addStyleOnce`, `background`, `askConfirm`, `askText`, `asking()`), `comfy.js` (`request`,
   `toast`), `menu.js`, `theme.js` (ComfyUI's palette variables, never fixed colors), `window_memory.js`, `move_dialog.js`, `media.js`.
   In Python: `http_read.py`, `files.py`, `routes.py` (`json_body` for every POST body, `in_thread` for a route's file work).

@@ -75,6 +75,24 @@ export function dropTarget(target, kind, onDrop) {
     onDrop(item.name);
   });
 }
+// An item dropped on the canvas, or on a node (Nodes 2.0 draws them over it): onDrop({ kind, name }, event). Taken before ComfyUI's own drop, which
+// looks for a file.
+export function dropOnCanvas(onDrop) {
+  const ours = (event) => event.dataTransfer?.types?.includes(DRAG_TYPE) && event.target?.closest?.("#graph-canvas, [data-node-id]");
+  window.addEventListener("dragover", (event) => {
+    if (!ours(event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.dataTransfer.dropEffect = "move";
+  }, true);
+  window.addEventListener("drop", (event) => {
+    const item = ours(event) && dragged(event);
+    if (!item) return;
+    event.preventDefault();
+    event.stopPropagation();
+    onDrop(item, event);
+  }, true);
+}
 // Its pictures and links are not dragged by themselves: ComfyUI takes a picture dropped anywhere on the page as a new Load Image node (or opens the
 // workflow in it).
 export function dragSource(source, kind, name) {

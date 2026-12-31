@@ -19,7 +19,10 @@ test.describe("ComfyUI as ModelForge uses it", () => {
         "app.extensionManager.setting.get": app.extensionManager?.setting?.get, "app.extensionManager.setting.set": app.extensionManager?.setting?.set,
         "app.extensionManager.toast.add": app.extensionManager?.toast?.add,
         "api.fetchApi": api.fetchApi, "api.apiURL": api.apiURL, "api.addEventListener": api.addEventListener,
-        "LiteGraph.createNode": window.LiteGraph?.createNode,
+        "LiteGraph.createNode": window.LiteGraph?.createNode, "app.extensionManager.registerSidebarTab": app.extensionManager?.registerSidebarTab,
+        "app.canvas.selectedItems": app.canvas?.selectedItems, "app.canvas.selectItems": app.canvas?.selectItems,
+        "app.canvas.convertEventToCanvasOffset": app.canvas?.convertEventToCanvasOffset, "app.canvas.emitBeforeChange": app.canvas?.emitBeforeChange,
+        "app.canvas.emitAfterChange": app.canvas?.emitAfterChange, "app.graph.getNodeOnPos": app.graph?.getNodeOnPos,
       };
       return Object.entries(needed).filter(([, value]) => !value).map(([name]) => name);
     });
