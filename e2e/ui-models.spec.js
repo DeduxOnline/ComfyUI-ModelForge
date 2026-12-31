@@ -527,7 +527,9 @@ for (const vue of [true, false]) {
       await expect(dialog.locator('select[title="Counted over"]')).toHaveValue("Month");
       await expect(dialog.locator(".grid .card")).toHaveCount(2);
       await dialog.locator(".grid .title", { hasText: "Neon" }).click();
-      await expect(dialog.locator(".shelf", { hasText: "More by e2e" }).locator(".card .title")).toHaveText(["Ink"]); // Not the model itself.
+      const others = dialog.locator(".shelf", { hasText: "More by e2e" });
+      await others.scrollIntoViewIfNeeded(); // It asks Civitai once it is scrolled to.
+      await expect(others.locator(".card .title")).toHaveText(["Ink"]); // Not the model itself.
       await dialog.locator(".tags button", { hasText: "neon" }).click();
       await expect(dialog.locator(".view h3")).toHaveText("Tag: neon");
       await expect(dialog.locator(".grid .card")).toHaveCount(1);

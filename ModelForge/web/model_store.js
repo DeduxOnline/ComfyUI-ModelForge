@@ -234,7 +234,7 @@ export async function openStore(spec, files, usesOf = () => null) {
     }
     return actions.get(which.kind);
   }
-  const newView = (parts) => ({ root: element("div", { class: "view", "data-own": parts.own ?? "" }), actions: [], ...parts });
+  const newView = (parts = {}) => ({ root: element("div", { class: "view", "data-own": parts.own ?? "" }), actions: [], ...parts });
   const refresh = () => views.at(-1)?.actions.forEach((action) => action());
 
   const find = (filters, cursor = "") => request(`/modelforge/civitai/search?${new URLSearchParams({ kind: spec.kind, base, nsfw: nsfw.checked ? "1" : "0", cursor,
@@ -350,8 +350,8 @@ export async function openStore(spec, files, usesOf = () => null) {
     });
     return { box, draw };
   }
-  // Runs a shelf's step when it comes near the visible part, once.
-  function shelfWatcher() {
+  // Runs a shelf's step when it comes near the visible part of its view, once.
+  function shelfWatcher(view) {
     const steps = new Map();
     const observer = new IntersectionObserver((entries) => {
       for (const { isIntersecting, target } of entries) {
@@ -359,11 +359,12 @@ export async function openStore(spec, files, usesOf = () => null) {
         observer.unobserve(target);
         background(steps.get(target)());
       }
-    }, { rootMargin: "200px" });
-    return { watch: (box, step) => { steps.set(box, step); observer.observe(box); }, stop: () => observer.disconnect() };
+    }, { root: view.root, rootMargin: "200px" }); // Without the root, the margin does nothing inside a scrolled box.
+    view.close = () => observer.disconnect();
+    return (box, step) => { steps.set(box, step); observer.observe(box); };
   }
   function homeView() {
-    const { watch, stop } = shelfWatcher(), view = newView({ close: stop });
+    const view = newView(), watch = shelfWatcher(view);
     const shelves = SHELVES.filter(({ only }) => !only || only === spec.kind).map((filters, index) => shelf(view, filters, watch, { look: index ? "" : "lead" })); // The first one is bigger.
     view.root.append(...shelves.map(({ box }) => box));
     view.draw = () => {
@@ -412,7 +413,7 @@ export async function openStore(spec, files, usesOf = () => null) {
   }
 
   function pageView(item, versionId) {
-    const { watch, stop } = shelfWatcher(), view = newView({ close: stop });
+    const view = newView(), watch = shelfWatcher(view);
     const others = item.creator && shelf(view, { title: `More by ${item.creator}`, creator: item.creator, sort: "Most Downloaded" }, watch, { without: item.id });
     const content = element("div", { class: "view", style: "overflow:visible" });
     let page = item, whole = false, problem = ""; // The card's data first, the whole page once it is here.
