@@ -207,11 +207,18 @@ def test_a_version_for_another_model_size_is_no_update():
 
 def test_a_newer_version_than_yours_is_named():
     civitai = {**civitai_summary(CIVITAI_VERSION), **model_info.civitai_details(INK_PAGE)}
-    assert model_info.newer_version(civitai) == {"id": 23, "name": "v3", "url": "https://civitai.com/models/11?modelVersionId=23"}
+    assert model_info.newer_version(civitai) == {"id": 23, "name": "v3", "notes": "", "url": "https://civitai.com/models/11?modelVersionId=23"}
     assert model_info.newer_version({**civitai, "version_id": 23}) is None # Yours is the newest.
     assert model_info.newer_version({**civitai, "version_id": 999}) is None # Yours isn't listed (removed): nothing to compare.
     assert model_info.newer_version({**civitai, "versions": []}) is None
     assert model_info.newer_version({**civitai, "versions": civitai["versions"][::-1]})["name"] == "v3" # The newest by date, however the page lists them.
+
+
+def test_a_newer_version_says_in_a_few_words_what_is_new():
+    page = {"modelVersions": [{"id": 1, "name": "v1", "publishedAt": "2026-01-01"},
+                              {"id": 2, "name": "v2", "publishedAt": "2026-02-01", "description": "<p>Cleaner <b>lines</b>.</p><ul><li>Empty skies</li></ul><script>bad()</script>" + "<p>more</p>" * 200}]}
+    notes = model_info.newer_version({**model_info.civitai_details(page), "version_id": 1})["notes"]
+    assert notes.startswith("Cleaner lines. • Empty skies more more") and "bad" not in notes and len(notes) == model_info.NOTES_KEPT
 
 
 def test_browser_cards_carry_the_civitai_page(api, models, civitai, monkeypatch):

@@ -47,7 +47,7 @@ export function ownViews(store) {
     const facts = [entry.creator && `by ${entry.creator}`, sizeText(entry.size)].filter(Boolean).join(" · ");
     return withMenu(element("div", { class: "card", "data-file": entry.file }, filePicture(spec, entry, openIt), element("div", { class: "body" },
       element("button", { class: "link title", title: entry.file, onclick: openIt }, entry.name || shortName(entry.file)),
-      element("div", { class: "muted" }, facts),
+      ...(entry.name ? [element("div", { class: "muted" }, entry.file.replace(/\.[^./\\]+$/, ""))] : []), element("div", { class: "muted" }, facts),
       ...(spec.civitai !== false && hasUpdate(entry, store.filesOf(spec)) ? [updateOf(view, spec, entry)] : []),
       element("div", { class: "action" }, ...(use ? [element("button", { class: "go", title: `Put ${entry.file} in the node`, onclick: (event) => background(store.useFile(spec, use, entry.file, event)) }, "Use")] : []), more))), items);
   }
@@ -89,7 +89,7 @@ export function ownViews(store) {
     const old = () => [element("button", { class: "delete-old", title: `Delete ${entry.file}`, onclick: () => background(store.actionsOf(spec).deleteFile(entry)) }, "🗑 Delete the old one")];
     return element("div", { class: "update", "data-file": entry.file }, filePicture(spec, entry, openIt), element("div", { class: "who" },
       element("button", { class: "link title", title: "What's new", onclick: openIt }, entry.name || shortName(entry.file)),
-      element("div", {}, `→ ${entry.newer.name}`), element("div", { class: "muted" }, `${entry.file} · ${sizeText(entry.size)}`)), updateOf(view, spec, entry, old));
+      element("div", { class: "news", title: entry.newer.notes }, "→ ", element("strong", {}, entry.newer.name), entry.newer.notes ? ` · ${entry.newer.notes}` : ""), element("div", { class: "muted" }, `${entry.file} · ${sizeText(entry.size)}`)), updateOf(view, spec, entry, old));
   }
   function updatesView() {
     const view = store.newView({ own: "updates" });
@@ -108,7 +108,8 @@ export function ownViews(store) {
         check.disabled = false;
       }
     }
-    view.root.append(element("div", { class: "shelf-head" }, title, check), rows, note);
+    const promise = element("div", { class: "muted" }, "An update goes next to the old file, which stays until you delete it.");
+    view.root.append(element("div", {}, element("div", { class: "shelf-head" }, title, check), promise), rows, note);
     view.draw = () => {
       view.actions = [];
       const kinds = UPDATING.map((spec) => [spec, listed(spec)]).filter(([, entries]) => entries.length);

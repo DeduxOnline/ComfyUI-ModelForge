@@ -420,7 +420,7 @@ for (const vue of [true, false]) {
       const searched = (text) => page.waitForRequest((sent) => sent.url().includes("/modelforge/civitai/search") && sent.url().includes(text));
       await dialog.locator('select[title="Base model"]').selectOption("");
       await dialog.locator("input.query").fill("neon");
-      await Promise.all([searched("query=neon"), dialog.locator("button.go", { hasText: "Search" }).click()]);
+      await Promise.all([searched("query=neon"), dialog.locator(".search button", { hasText: "Search" }).click()]);
       await expect(dialog.locator(".grid .card")).toHaveCount(1);
       await Promise.all([searched("sort=Newest"), dialog.locator('select[title="Order"]').selectOption("Newest")]);
       await Promise.all([searched("base=Illustrious"), dialog.locator('select[title="Base model"]').selectOption("Illustrious")]);
@@ -434,7 +434,7 @@ for (const vue of [true, false]) {
       await expect.poll(() => page.evaluate(() => window.app.extensionManager.setting.get("ModelForge.BlurNSFW"))).toBe(true);
       await dialog.locator(".grid .card .title", { hasText: "Neon" }).click();
       const opened = page.context().waitForEvent("page");
-      await dialog.locator(".install button", { hasText: "Civitai ↗" }).click();
+      await dialog.locator(".install button", { hasText: "Open on Civitai" }).click();
       const civitai = await opened;
       await expect(civitai).toHaveURL(/\/models\/50/); // Neon's page on Civitai (id 50), not the browser.
       await civitai.close();
@@ -614,7 +614,7 @@ for (const vue of [true, false]) {
         await page.locator('.dfsb [data-kind="loras"]').click();
         await page.locator(".dfsb .find").click();
         const dialog = page.locator(".dfcv"), tab = dialog.locator('[data-section="updates"]'), status = dialog.locator(".status");
-        await expect(tab).toHaveText("Updates (1)");
+        await expect(tab.locator(".count")).toHaveText("1");
         await tab.click();
         const row = dialog.locator('.update[data-file="style/ink.safetensors"]');
         await expect(row).toContainText("→ v3");
@@ -622,6 +622,7 @@ for (const vue of [true, false]) {
         await expect(status).toHaveText(/^Checked \d+ models? on Civitai\.$/);
         await row.locator(".title").click(); // Its page, at the newer version.
         await expect(dialog.locator(".install select option:checked")).toContainText("v3");
+        await expect(dialog.locator(".install")).toContainText("Goes next to style/ink.safetensors, which stays.");
         await dialog.locator("button.back").click();
         await row.locator("button", { hasText: /^Update$/ }).click();
         await expect(row.locator("button.delete-old")).toBeVisible(); // Offered, not done.

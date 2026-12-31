@@ -16,7 +16,8 @@ nodes and features, a patch for fixes. Each version is a [release on GitHub](htt
   **Install**, **Update** or **Use** on every card. Back returns to where you were; LoRAs, checkpoints, diffusion models and VAEs are one click apart.
 - The store's **My models** tab: the files you have, with search, base model, folder, order and favorites, **Use**, and Model info, lookup, rename, move and
   delete (↶ Undo) in the ⋯ menu; a click opens the model's page. Its **Updates (n)** tab lists the models of every kind with a newer version on
-  Civitai: **Update** installs it next to the old file, which stays until you delete it there. **↻ Check now** asks Civitai right away.
+  Civitai: **Update** installs it next to the old file, which stays until you delete it there. **↻ Check now** asks Civitai right away. Under each name: what
+  is new, in the creator's words.
 - Model browsers: two versions of one Civitai model are shown like duplicates (⧉ on the cards, side by side with **⧉ Duplicates**), and 🆕 is only
   on models whose newer version you don't have yet.
 - Newer versions of your models are looked for when you open ComfyUI (at most every 12 hours): the models already looked up are asked for on Civitai

@@ -9,6 +9,7 @@ import aiohttp
 import folder_paths
 from aiohttp import web
 from .files import trash_possible
+from .html_text import html_text
 from .http_read import read_text
 from .routes import get_routes, in_thread, json_body
 # Model info for the "Model info" dialog of the frontend (web/model_info.js), like rgthree's LoRA info but for every model kind: the file's sha256,
@@ -89,6 +90,7 @@ def number(value):
     return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else 0
 def listed(value):
     return value if isinstance(value, list) else []
+NOTES_KEPT = 200 # Letters of what is new in a version: the Updates tab shows two lines.
 def civitai_details(data):
     if not isinstance(data, dict):
         return {}
@@ -103,7 +105,8 @@ def civitai_details(data):
                   "comments": number(stats.get("commentCount"))},
         "creator": str(creator.get("username") or "")[:60],
         "versions": [{"id": version["id"], "name": str(version.get("name") or "")[:60], "base_model": str(version.get("baseModel") or "")[:40],
-                      "published": published(version), "downloads": number((version.get("stats") or {}).get("downloadCount") if isinstance(version.get("stats"), dict) else 0)}
+                      "published": published(version), "downloads": number((version.get("stats") or {}).get("downloadCount") if isinstance(version.get("stats"), dict) else 0),
+                      "notes": " ".join(html_text(version.get("description")).split())[:NOTES_KEPT]}
                      for version in versions[:30]],
         "updated": max((published(version) for version in versions), default=""),
     }
@@ -311,7 +314,7 @@ def newer_version(civitai):
     newest = max((version for version in versions if alike(version)), key=lambda version: version.get("published", "")) # By date: a page can list them in another order.
     if newest is mine or newest.get("published", "") <= mine.get("published", ""):
         return None
-    return {"id": newest["id"], "name": newest.get("name", ""), "url": f"https://civitai.com/models/{civitai.get('model_id')}?modelVersionId={newest['id']}"}
+    return {"id": newest["id"], "name": newest.get("name", ""), "notes": newest.get("notes", ""), "url": f"https://civitai.com/models/{civitai.get('model_id')}?modelVersionId={newest['id']}"}
 def model_list(kind, only=""): # only: that file's entry alone (a card after its lookup), without reading every info file.
     if kind not in KINDS:
         raise web.HTTPBadRequest(text=f"Model browser: unknown kind {kind}.")

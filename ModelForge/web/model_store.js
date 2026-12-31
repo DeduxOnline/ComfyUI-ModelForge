@@ -29,36 +29,46 @@ const MEMORY = "store";
 
 const STYLE = `
 .dfcv-back{position:fixed;inset:0;background:rgb(0 0 0/.6);z-index:10000;display:flex;align-items:center;justify-content:center}
-.dfcv{--dfcv-fg:var(--fg-color,#fff);--dfcv-muted:var(--descrip-text,#999);--dfcv-line:var(--border-color,#4e4e4e);--dfcv-field:var(--comfy-input-bg,#222);--dfcv-go:var(--primary-background,#0b8ce9);
-  background:var(--comfy-menu-bg,#353535);color:var(--dfcv-fg);border:1px solid var(--dfcv-line);border-radius:10px;width:min(1300px,95vw);height:min(880px,92vh);display:flex;flex-direction:column;
-  padding:14px 16px;font:14px var(--font-inter,Inter,sans-serif);box-shadow:0 10px 40px rgb(0 0 0/.6);box-sizing:border-box}
-.dfcv *{scrollbar-width:thin;scrollbar-color:var(--dfcv-line) transparent}
-.dfcv h2{margin:0;font-size:20px}.dfcv h3{margin:0;font-size:16px}.dfcv .top{display:flex;gap:8px;margin-bottom:8px;align-items:center;flex-wrap:wrap}
-.dfcv input:not([type]),.dfcv select{background:var(--dfcv-field);color:var(--input-text,#ddd);border:1px solid var(--dfcv-line);border-radius:6px;padding:6px 8px;font:inherit}.dfcv input.query{flex:1;min-width:180px}
-.dfcv button{background:var(--dfcv-field);color:inherit;border:1px solid var(--dfcv-line);border-radius:6px;padding:5px 12px;cursor:pointer;font:inherit}.dfcv button:hover{border-color:var(--dfcv-fg)}
-.dfcv button.on,.dfcv button.go{background:color-mix(in srgb,var(--dfcv-go) 40%,var(--dfcv-field))}.dfcv button.link{background:none;border:0;padding:0;text-align:left;color:inherit}.dfcv button.link:hover{text-decoration:underline}
-.dfcv label{display:flex;gap:5px;align-items:center}.dfcv .muted{color:var(--dfcv-muted);font-size:12px;overflow-wrap:anywhere}.dfcv .status{font-size:13px;min-height:18px;flex:1}
-.dfcv .view{flex:1;overflow:auto;min-height:0;display:flex;flex-direction:column;gap:14px}.dfcv .view>*{flex:none}
-.dfcv .shelf-head{display:flex;gap:10px;align-items:center;margin-bottom:6px}.dfcv .shelf-head h3{flex:1}.dfcv .shelf .cards{display:flex;gap:10px;overflow-x:auto;padding-bottom:6px;min-height:120px}
-.dfcv .shelf .card{flex:0 0 170px}.dfcv .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;align-content:start}
-.dfcv .card{background:color-mix(in srgb,var(--comfy-menu-bg,#353535) 70%,var(--dfcv-field));border:1px solid var(--dfcv-line);border-radius:10px;overflow:hidden;display:flex;flex-direction:column;min-width:0}
+.dfcv{--dfcv-fg:var(--fg-color,#fff);--dfcv-muted:color-mix(in srgb,var(--descrip-text,#999) 80%,var(--dfcv-fg));--dfcv-line:var(--border-color,#4e4e4e);--dfcv-field:var(--comfy-input-bg,#222);--dfcv-go:var(--primary-background,#0b8ce9);
+  --dfcv-full:color-mix(in srgb,var(--dfcv-go) 78%,#000);--dfcv-on:color-mix(in srgb,var(--dfcv-go) 35%,var(--dfcv-field));--dfcv-link:color-mix(in srgb,var(--dfcv-go) 55%,var(--dfcv-fg));--dfcv-card:color-mix(in srgb,var(--comfy-menu-bg,#353535) 70%,var(--dfcv-field));
+  background:var(--comfy-menu-bg,#353535);color:var(--dfcv-fg);border:1px solid var(--dfcv-line);border-radius:10px;width:min(1300px,95vw);height:min(920px,94vh);display:flex;flex-direction:column;overflow:hidden;
+  font:14px/1.4 var(--font-inter,Inter,sans-serif);box-shadow:0 10px 40px rgb(0 0 0/.6);box-sizing:border-box}
+.dfcv *{scrollbar-width:thin;scrollbar-color:var(--dfcv-line) transparent}.dfcv :focus-visible{outline:2px solid var(--dfcv-link);outline-offset:1px}
+.dfcv h2{margin:0;font-size:18px}.dfcv h3{margin:0;font-size:17px}.dfcv .top{display:flex;gap:8px;padding:10px 24px;align-items:center;flex-wrap:wrap}.dfcv .top.head{gap:0 20px;padding-block:0;border-bottom:1px solid var(--dfcv-line)}.dfcv .top.note{padding-block:0}
+.dfcv input:not([type]),.dfcv select{background:var(--dfcv-field);color:var(--input-text,#ddd);border:1px solid var(--dfcv-line);border-radius:6px;padding:6px 10px;min-height:34px;box-sizing:border-box;font:inherit}
+.dfcv button{background:var(--dfcv-field);color:inherit;border:1px solid var(--dfcv-line);border-radius:6px;padding:5px 14px;min-height:34px;cursor:pointer;font:inherit}.dfcv button:hover{border-color:var(--dfcv-fg)}
+.dfcv button.on{background:var(--dfcv-on);border-color:var(--dfcv-go)}.dfcv button.go{background:var(--dfcv-full);border-color:var(--dfcv-full);color:#fff;font-weight:600}.dfcv button.go:hover{border-color:var(--dfcv-fg)}.dfcv button.use{border-color:var(--dfcv-go)}
+.dfcv button:is(.link,.all,.back){background:none;border:0;padding:0;min-height:0;text-align:left}.dfcv button.link:hover{text-decoration:underline}.dfcv button:is(.all,.back,.creator){color:var(--dfcv-link)}.dfcv button:is(.all,.back){min-height:34px}.dfcv button:is(.all,.back):hover{color:var(--dfcv-fg)}
+.dfcv .sections{display:flex;gap:20px}.dfcv .sections button{display:flex;align-items:center;gap:7px;height:54px;padding:2px 0 0;background:none;border:0;border-bottom:2px solid transparent;border-radius:0;color:var(--dfcv-muted)}
+.dfcv .sections button:hover{color:var(--dfcv-fg)}.dfcv .sections button.on{color:var(--dfcv-fg);border-color:var(--dfcv-go);font-weight:600}.dfcv .count{background:var(--dfcv-on);color:var(--dfcv-fg);border-radius:10px;padding:0 8px;font-size:12px;font-weight:600}
+.dfcv .search{flex:1;min-width:150px;display:flex;background:var(--dfcv-field);border:1px solid var(--dfcv-line);border-radius:6px}.dfcv .search:focus-within{border-color:var(--dfcv-link)}.dfcv .search input.query{flex:1;min-width:0;background:none;border:0;outline:none}.dfcv .search button{background:none;border:0;color:var(--dfcv-link)}
+.dfcv .tools{display:flex;gap:8px;margin-left:auto}.dfcv .gap{flex:1}
+.dfcv label{display:flex;gap:6px;align-items:center}.dfcv .muted{color:var(--dfcv-muted);font-size:13px;overflow-wrap:anywhere}.dfcv .status{font-size:13px;min-height:18px;flex:1}.dfcv .hint{padding:0 24px}.dfcv .hint:empty{display:none}
+.dfcv .view{flex:1;overflow:auto;min-height:0;display:flex;flex-direction:column;gap:26px;padding:10px 24px 24px}.dfcv .view .view{padding:0}.dfcv .view>*{flex:none}.dfcv .view[data-own=mine]{gap:14px}
+.dfcv .shelf-head{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px}.dfcv .shelf-head h3{flex:1}.dfcv .shelf .cards{display:flex;gap:14px;overflow-x:auto;padding-bottom:8px;min-height:120px}
+.dfcv .shelf .card{flex:0 0 190px}.dfcv .shelf.lead .card{flex-basis:max(240px,calc((100% - 42px)/4))}.dfcv .shelf.lead .pic{aspect-ratio:16/10}.dfcv :is(.shelf.lead,[data-own=mine]) .pic img{object-position:50% 20%}.dfcv .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px;align-content:start}
+.dfcv [data-own=mine] .grid{grid-template-columns:repeat(auto-fill,minmax(210px,1fr))}.dfcv [data-own=mine] .pic{aspect-ratio:4/3}.dfcv [data-own=mine] .action:last-child button.go{flex:1}
+.dfcv .card{background:var(--dfcv-card);border:1px solid var(--dfcv-line);border-radius:10px;overflow:hidden;display:flex;flex-direction:column;min-width:0}
 .dfcv .pic{aspect-ratio:1;background:var(--dfcv-field);display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative;cursor:pointer}
 .dfcv .pic img,.dfcv .pic video{width:100%;height:100%;object-fit:cover;display:block}.dfcv .pic .none{font-size:40px;opacity:.35}.dfcv .pic .blur{filter:blur(22px)}
-.dfcv .base{position:absolute;left:6px;top:6px;background:color-mix(in srgb,var(--comfy-menu-bg,#353535) 85%,transparent);border-radius:4px;padding:1px 6px;font-size:12px;font-weight:600}
-.dfcv .body{padding:7px 8px;display:flex;flex-direction:column;gap:4px;flex:1}.dfcv .card .title{font-weight:600;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
-.dfcv .action{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.dfcv .card .action{margin-top:auto;padding-top:3px;font-size:13px}.dfcv .card .action button{padding:3px 10px}.dfcv .action progress{flex:1;min-width:50px;width:90px}
-.dfcv .page-head{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}.dfcv .page-head .pic{width:120px;border-radius:14px;flex:none}.dfcv .page-head .who{flex:1;min-width:220px;display:flex;flex-direction:column;gap:6px;align-items:flex-start}
-.dfcv .page-head h3{font-size:22px;overflow-wrap:anywhere}.dfcv .install{display:flex;flex-direction:column;gap:8px;width:270px}.dfcv .install .action button.go{flex:1;padding:9px 12px;font-size:15px}.dfcv .install select{width:100%}
-.dfcv .chips{display:flex;gap:5px;flex-wrap:wrap}.dfcv .chips button{padding:2px 9px;font-size:12px;border-radius:12px;overflow-wrap:anywhere}
-.dfcv .gallery{display:flex;gap:10px;overflow-x:auto;padding-bottom:6px}.dfcv .gallery .pic{aspect-ratio:auto;height:300px;flex:none;min-width:150px;border-radius:10px}.dfcv .gallery .pic img,.dfcv .gallery .pic video{width:auto;max-width:520px}
-.dfcv .text{white-space:pre-line;line-height:1.5;overflow-wrap:anywhere;max-width:850px}.dfcv .text.short{display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden}
-.dfcv .pic .fav{position:absolute;right:5px;top:5px;line-height:1;padding:3px 6px;font-size:14px}.dfcv .pic .fav.on{color:gold}.dfcv .sections{display:flex;gap:4px}.dfcv .close{margin-left:auto}
-.dfcv .updates{display:flex;flex-direction:column;gap:16px}.dfcv .updates h3{margin-bottom:6px}.dfcv .update{display:flex;gap:12px;align-items:center;padding:8px 0;border-top:1px solid var(--dfcv-line)}
-.dfcv .update .pic{width:64px;flex:none;border-radius:10px}.dfcv .update .pic :is(.base,.fav){display:none}.dfcv .update .who{flex:1;min-width:0}.dfcv .update .title{font-weight:600}.dfcv .update .action{min-width:220px;justify-content:flex-end}
+.dfcv .base{position:absolute;left:8px;top:8px;background:color-mix(in srgb,var(--comfy-menu-bg,#353535) 85%,transparent);border-radius:4px;padding:1px 6px;font-size:12px;font-weight:600}
+.dfcv .body{padding:10px 12px 12px;display:flex;flex-direction:column;gap:4px;flex:1}.dfcv .card .title{font-weight:600;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.dfcv .action{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.dfcv .card .action{margin-top:auto;padding-top:6px}.dfcv .card .action~.action{margin-top:0}.dfcv .action progress{flex:1;min-width:50px;width:90px}.dfcv progress{accent-color:var(--dfcv-go)}
+.dfcv .page-head{display:flex;gap:24px;align-items:flex-start;flex-wrap:wrap}.dfcv .page-head .pic{width:168px;border-radius:16px;flex:none}.dfcv .page-head .who{flex:1;min-width:220px;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.dfcv .page-head h3{font-size:30px;line-height:1.15;letter-spacing:-.01em;overflow-wrap:anywhere}.dfcv .install{display:flex;flex-direction:column;gap:10px;width:310px;box-sizing:border-box;padding:16px;background:var(--dfcv-card);border:1px solid var(--dfcv-line);border-radius:10px}
+.dfcv .install .action button:is(.go,.use){flex:1;min-height:42px;font-size:15px}.dfcv .install label{flex-direction:column;align-items:stretch}.dfcv .install select{font-size:14px}.dfcv .install .out{align-self:flex-start;color:var(--dfcv-link);min-height:28px}
+.dfcv .chips{display:flex;gap:8px;flex-wrap:wrap}.dfcv .chips button{padding:3px 12px;min-height:30px;font-size:13px;border-radius:16px;overflow-wrap:anywhere}
+.dfcv .gallery{display:flex;gap:14px;overflow-x:auto;padding-bottom:8px}.dfcv .gallery .pic{aspect-ratio:auto;height:300px;flex:none;min-width:150px;border-radius:10px}.dfcv .gallery .pic img,.dfcv .gallery .pic video{width:auto;max-width:520px}
+.dfcv .about{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:24px 40px}.dfcv section>h3{margin-bottom:10px}
+.dfcv .text{white-space:pre-line;line-height:1.6;overflow-wrap:anywhere;max-width:850px}.dfcv .text.short{display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden}.dfcv .text~button{margin-top:8px}
+.dfcv .pic .fav{position:absolute;right:8px;top:8px;line-height:1;padding:0;width:34px;font-size:16px}.dfcv .pic .fav.on{color:gold;background:var(--dfcv-field);border-color:var(--dfcv-line)}
+.dfcv [data-own=updates] .shelf-head h3{font-size:22px}.dfcv .updates{display:flex;flex-direction:column;gap:24px}.dfcv .updates h3{margin-bottom:4px;font-size:14px;color:var(--dfcv-muted)}.dfcv .update{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:center;padding:16px 0;border-top:1px solid var(--dfcv-line)}
+.dfcv .update .pic{width:76px;flex:none;border-radius:12px}.dfcv .update .pic :is(.base,.fav){display:none}.dfcv .update .who{flex:1 1 260px;min-width:0;display:flex;flex-direction:column;gap:3px;align-items:flex-start}.dfcv .update .title{font-weight:600;font-size:16px}
+.dfcv .update .news{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}.dfcv .update .action{min-width:220px;justify-content:flex-end}
 .dfcv:is([data-view=mine],[data-view=updates]) .in-store,.dfcv[data-view=updates] .searching,.dfcv:not([data-view=mine]) [data-kind=text_encoders]{display:none}
-.dfcv .more{align-self:center}.dfcv .jobs{max-height:140px;overflow:auto;border-top:1px solid var(--dfcv-line);margin-top:8px;padding-top:6px;display:flex;flex-direction:column;gap:4px}.dfcv .jobs:empty{display:none}
+.dfcv .more{align-self:center}.dfcv .jobs{max-height:140px;overflow:auto;border-top:1px solid var(--dfcv-line);padding:8px 24px;display:flex;flex-direction:column;gap:4px}.dfcv .jobs:empty{display:none}
 .dfcv .job{display:flex;gap:8px;align-items:center;font-size:13px}.dfcv .job .name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dfcv .job progress{width:180px}
-.dfcv .job.error .state{color:var(--error-text,#ff4444)}.dfcv .job button{padding:1px 8px;font-size:12px}
+.dfcv .job.error .state{color:var(--error-text,#ff4444)}.dfcv .job button{padding:1px 10px;min-height:26px;font-size:12px}
 `;
 
 // The version a card stands for: the newest one for the base model asked for (Civitai finds a model by any of its versions, and the newest may be
@@ -205,7 +215,7 @@ export async function openStore(spec, files, usesOf = () => null) {
     }
     own.set(which.kind, files);
     const count = updateCount();
-    sections[2].textContent = count ? `Updates (${count})` : "Updates";
+    sections[2].replaceChildren("Updates", ...(count ? [element("span", { class: "count" }, `${count}`)] : []));
     if (views[0]?.own) views[0].draw();
     refresh();
   }
@@ -224,7 +234,7 @@ export async function openStore(spec, files, usesOf = () => null) {
     }
     return actions.get(which.kind);
   }
-  const newView = (parts) => ({ root: element("div", { class: "view" }), actions: [], ...parts });
+  const newView = (parts) => ({ root: element("div", { class: "view", "data-own": parts.own ?? "" }), actions: [], ...parts });
   const refresh = () => views.at(-1)?.actions.forEach((action) => action());
 
   const find = (filters, cursor = "") => request(`/modelforge/civitai/search?${new URLSearchParams({ kind: spec.kind, base, nsfw: nsfw.checked ? "1" : "0", cursor,
@@ -250,7 +260,7 @@ export async function openStore(spec, files, usesOf = () => null) {
       loading: () => [],
       downloading: () => [element("progress", { max: 100 }), element("button", { class: "stop", onclick: () => background(stopDownload(jobOf(version))) }, "Stop")],
       starting: () => [element("span", { class: "muted" }, "Starting…")],
-      installed: () => [...(use ? [element("button", { class: "go", title: `Put ${file} in the node`, onclick: (event) => background(useFile(which, use, file, event)) }, "Use")] : []),
+      installed: () => [...(use ? [element("button", { class: "use", title: `Put ${file} in the node`, onclick: (event) => background(useFile(which, use, file, event)) }, "Use")] : []),
         element("span", { class: "installed muted", title: file }, "✓ Installed"), ...extra(file)],
       none: () => [element("span", { class: "muted" }, "No file ComfyUI loads")],
       update: () => start("Update", `Download ${version.name} next to the version you have (${oldOf(item, version)}), which stays`, folderOf(oldOf(item, version))),
@@ -321,10 +331,10 @@ export async function openStore(spec, files, usesOf = () => null) {
   }
 
   // A shelf asks Civitai once it is scrolled to. without: the model whose page it is on.
-  function shelf(view, filters, watch, without = null) {
+  function shelf(view, filters, watch, { without = null, look = "" } = {}) {
     const cards = element("div", { class: "cards" }, element("span", { class: "muted" }, "Loading…"));
-    const box = element("section", { class: "shelf" }, element("div", { class: "shelf-head" }, element("h3", {}, filters.title),
-      element("button", { class: "all", onclick: () => open(listView(filters)) }, "See all →")), cards);
+    const box = element("section", { class: `shelf ${look}` }, element("div", { class: "shelf-head" }, element("h3", {}, filters.title),
+      element("button", { class: "all", onclick: () => open(listView(filters)) }, "See all")), cards);
     let items = null;
     const draw = () => {
       if (!items) return;
@@ -354,7 +364,7 @@ export async function openStore(spec, files, usesOf = () => null) {
   }
   function homeView() {
     const { watch, stop } = shelfWatcher(), view = newView({ close: stop });
-    const shelves = SHELVES.filter(({ only }) => !only || only === spec.kind).map((filters) => shelf(view, filters, watch));
+    const shelves = SHELVES.filter(({ only }) => !only || only === spec.kind).map((filters, index) => shelf(view, filters, watch, { look: index ? "" : "lead" })); // The first one is bigger.
     view.root.append(...shelves.map(({ box }) => box));
     view.draw = () => {
       view.actions = [];
@@ -403,7 +413,7 @@ export async function openStore(spec, files, usesOf = () => null) {
 
   function pageView(item, versionId) {
     const { watch, stop } = shelfWatcher(), view = newView({ close: stop });
-    const others = item.creator && shelf(view, { title: `More by ${item.creator}`, creator: item.creator, sort: "Most Downloaded" }, watch, item.id);
+    const others = item.creator && shelf(view, { title: `More by ${item.creator}`, creator: item.creator, sort: "Most Downloaded" }, watch, { without: item.id });
     const content = element("div", { class: "view", style: "overflow:visible" });
     let page = item, whole = false, problem = ""; // The card's data first, the whole page once it is here.
     view.root.append(content, ...(others ? [others.box] : []));
@@ -437,7 +447,8 @@ export async function openStore(spec, files, usesOf = () => null) {
     const fileName = element("div", { class: "muted" });
     const showFiles = () => {
       page.versions.forEach((other, index) => { versions.options[index].textContent = label(other); });
-      fileName.textContent = installedAs(version) || version?.file?.name || "";
+      const file = installedAs(version), old = !file && version && oldOf(page, version);
+      fileName.textContent = old ? `Goes next to ${old}, which stays.` : file || version?.file?.name || "";
     };
     showFiles();
     view.actions.push(showFiles);
@@ -451,8 +462,8 @@ export async function openStore(spec, files, usesOf = () => null) {
         ...(page.creator ? [element("button", { class: "link creator", onclick: () => open(listView({ title: `By ${page.creator}`, creator: page.creator })) }, `by ${page.creator}`)] : []),
         element("div", {}, counts(page)),
         element("div", { class: "chips tags" }, ...page.tags.map((tag) => element("button", { title: `More with the tag ${tag}`, onclick: () => open(listView({ title: `Tag: ${tag}`, tag })) }, tag)))),
-      element("div", { class: "install" }, actionOf(view, page, () => version, deleting), versions, element("div", { class: "muted" }, facts), fileName,
-        element("button", { onclick: () => openLink(page.url + (version ? `?modelVersionId=${version.id}` : "")) }, "Civitai ↗")));
+      element("div", { class: "install" }, element("label", { class: "muted" }, "Version", versions), actionOf(view, page, () => version, deleting), element("div", { class: "muted" }, facts), fileName,
+        element("button", { class: "link out", onclick: () => openLink(page.url + (version ? `?modelVersionId=${version.id}` : "")) }, "Open on Civitai ↗")));
   }
   function textPart(title, text) {
     if (!text) return [];
@@ -471,9 +482,8 @@ export async function openStore(spec, files, usesOf = () => null) {
     };
     return [
       ...(pictures.length ? [element("div", { class: "gallery" }, ...pictures.map((image) => pictureOf(image, () => { if (image.page) openLink(image.page); })))] : []),
-      ...(words.length ? [element("section", {}, element("h3", {}, "Trigger words"), element("div", { class: "chips words" },
-        ...words.map((word) => element("button", { title: "Copy", onclick: () => background(copy(word)) }, word))))] : []),
-      ...textPart(`What's new in ${version?.name}`, version?.notes), ...textPart("About this model", page.description)];
+      element("div", { class: "about" }, ...textPart(`What's new in ${version?.name}`, version?.notes), ...(words.length ? [element("section", {}, element("h3", {}, "Trigger words"), element("div", { class: "chips words" },
+        ...words.map((word) => element("button", { title: "Copy", onclick: () => background(copy(word)) }, word))))] : [])), ...textPart("About this model", page.description)];
   }
 
   async function showKey() {
@@ -568,12 +578,13 @@ export async function openStore(spec, files, usesOf = () => null) {
   nsfw.addEventListener("change", restart);
   back.addEventListener("mousedown", (event) => { if (event.target === back) close(); });
   document.addEventListener("keydown", onKey, true);
-  for (const control of [query, ...tabs]) control.classList.add("searching");
+  for (const control of tabs) control.classList.add("searching");
   baseSelect.classList.add("in-store");
   dialog.append(
-    element("div", { class: "top" }, backButton, element("h2", {}, "Civitai store"), element("div", { class: "sections" }, ...sections), query, element("button", { class: "go in-store", onclick: search }, "Search"), element("button", { class: "close", onclick: close }, "Close")),
-    element("div", { class: "top" }, ...tabs, baseSelect, element("label", { class: "in-store", title: "Also show models Civitai marks as NSFW" }, nsfw, "NSFW"), blurToggle, keyButton),
-    element("div", { class: "top" }, element("label", { class: "muted in-store" }, "Save to folder:", folder), folderList, status),
+    element("div", { class: "top head" }, element("h2", {}, "Civitai store"), element("div", { class: "sections" }, ...sections),
+      element("div", { class: "search searching" }, query, element("button", { class: "in-store", onclick: search }, "Search")), element("div", { class: "tools" }, keyButton, element("button", { class: "close", title: "Close (Esc)", "aria-label": "Close", onclick: close }, "✕"))),
+    element("div", { class: "top" }, ...tabs, element("span", { class: "gap" }), baseSelect, element("label", { class: "in-store", title: "Also show models Civitai marks as NSFW" }, nsfw, "NSFW"), blurToggle),
+    element("div", { class: "top note" }, backButton, status, element("label", { class: "muted in-store" }, "Save to folder:", folder), folderList),
     hint, place, jobsBox);
   back.append(dialog);
   document.body.append(back);
