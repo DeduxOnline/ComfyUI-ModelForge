@@ -1,7 +1,6 @@
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
 import { MODEL_FILE, openModelInfo } from "./model_info.js";
-import { openCivitaiSearch } from "./civitai.js";
 import { request } from "./comfy.js";
 import { pickFolder } from "./move_dialog.js";
 import { askConfirm, askText, background, element } from "./dom.js";
@@ -112,9 +111,6 @@ export function infoThen(kind, file, after) {
     background(after());
   }, 300);
 }
-export const findOnCivitai = (spec, files) => background(openCivitaiSearch({
-  kind: spec.kind, title: spec.title, plural: spec.plural, icon: spec.icon, hint: spec.civitaiHint ?? "", folders: [...new Set(files.map((entry) => folderOf(entry.file)).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
-}));
 
 // A card's picture, with its base model and the star.
 export function pictureOf(spec, entry, setFavorite) {

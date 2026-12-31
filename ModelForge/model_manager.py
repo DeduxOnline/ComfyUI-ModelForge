@@ -15,11 +15,12 @@ import folder_paths
 import psutil
 from aiohttp import web
 from .files import remove_empty_folders, root_in, trash_possible
+from .html_text import html_text
 from .http_read import read_text, read_up_to
-from .model_info import (INFO_CHANGES, PREVIEW_ENDINGS, WINDOWS_DEVICE, civitai_details, civitai_summary, change_info, info_file, local_preview, model_path,
+from .model_info import (INFO_CHANGES, PREVIEW_ENDINGS, WINDOWS_DEVICE, civitai_details, civitai_summary, change_info, image_page, info_file, listed, local_preview, model_path,
                          newer_version, read_info, stored_info, thumbnail, update_info)
 from .routes import get_routes, in_thread, json_body
-# Managing the model files of the LoRA, Checkpoint and Diffusion Model Browsers (web/model_browser.js, web/civitai.js): Create is finding a model on
+# Managing the model files of the LoRA, Checkpoint and Diffusion Model Browsers (web/model_browser.js, web/model_store.js): Create is finding a model on
 # Civitai and downloading it (with its Civitai data and a preview, so the browser shows it at once), Read is the browser and Model info, Update is
 # renaming or moving a file (its preview and info go with it) and Delete is removing it. MANAGED_KINDS lists the kinds the routes accept.
 MANAGED_KINDS = ("loras", "checkpoints", "diffusion_models", "vae", "text_encoders")
@@ -35,12 +36,15 @@ def civitai_types(kind):
 CIVITAI_API = os.environ.get("MODELFORGE_CIVITAI_API", "https://civitai.com/api/v1") # Another server for tests (e2e/server.js).
 KEY_FILE = os.path.join(folder_paths.get_user_directory(), "DiceForge", "civitai.json")
 SORTS = ("Highest Rated", "Most Downloaded", "Newest")
+PERIODS = ("Day", "Week", "Month", "Year") # What the likes and downloads of the order are counted over; without one, all time.
 COMPANIONS = PREVIEW_ENDINGS + (".civitai.info", ".metadata.json", ".json") # Files next to a model that belong to it (as other managers save them).
 FORBIDDEN = re.compile(r'[<>:"|?*\x00-\x1f]') # Not allowed in file names on Windows (and control characters anywhere).
 MAX_DOWNLOADS = 3 # Downloads running at the same time.
 PREVIEW_BYTES = 20 * 1024 * 1024 # A Civitai preview image at most.
 JOBS, TASKS = {}, {} # Downloads of this session by id: what the browser shows, and the task doing it.
 SAVING = set() # Downloads whose file is whole and being saved.
+ANSWERS = {} # Civitai's lists and pages as the store shows them, by request: (when, answer). Going back, or opening the store again, asks nothing.
+ANSWERS_FOR, ANSWERS_KEPT = 300, 60 # Seconds an answer is taken as current, and how many are kept (some 50 KB each).
 UPDATES_EVERY = 12 * 3600 # Seconds a model's Civitai page is taken as current: the first start of a day asks again, a restart doesn't.
 UPDATES_AT_ONCE = 25 # Model pages in one request: 0.15 MB each or so.
 UPDATES = asyncio.Lock() # One check at a time: a second tab then finds every page current.
@@ -353,35 +357,62 @@ def model_file(version):
     files = [file for file in version.get("files") or [] if isinstance(file, dict) and os.path.splitext(str(file.get("name") or ""))[1].lower() in extensions()]
     return next((file for file in files if file.get("primary")), files[0] if files else None)
 def images_of(version, count):
-    return [{"url": thumbnail(str(image.get("url") or "")), "type": image.get("type"), "nsfwLevel": image.get("nsfwLevel")}
+    return [{"url": thumbnail(str(image.get("url") or "")), "type": image.get("type"), "nsfwLevel": image.get("nsfwLevel"), "page": image_page(str(image.get("url") or ""))}
             for image in (version.get("images") or []) if isinstance(image, dict) and image.get("url")][:count]
 def text_list(value):
     return [str(item) for item in value if isinstance(item, (str, int, float))] if isinstance(value, list) else []
-def search_item(item, index):
+def search_version(version, images):
+    file = model_file(version)
+    return {"id": version.get("id"), "name": str(version.get("name") or ""), "base_model": str(version.get("baseModel") or ""),
+            "trigger_words": text_list(version.get("trainedWords")), "early_access": version.get("availability") == "EarlyAccess",
+            "published": str(version.get("publishedAt") or "")[:40], "file": file and {"name": str(file.get("name")), "size": round(float(file.get("sizeKB") or 0) * 1024)},
+            "sha256": str(((file or {}).get("hashes") or {}).get("SHA256") or "").lower(), "images": images_of(version, images)}
+def search_item(item, images=4, versions=12):
+    details = civitai_details(item)
+    return {"id": item.get("id"), "name": str(item.get("name") or ""), "type": str(item.get("type") or ""), "creator": details["creator"], "tags": details["tags"],
+            "nsfw": bool(item.get("nsfw")), "downloads": details["stats"]["downloads"], "likes": details["stats"]["likes"], "url": f"https://civitai.com/models/{item.get('id')}",
+            "versions": [search_version(version, images) for version in listed(item.get("modelVersions"))[:versions] if isinstance(version, dict)]}
+# The item with the file each version is here as, or None: looked up for every answer, as files come and go while Civitai's part is kept.
+def with_installed(item, index):
     names, hashes = index
-    versions = []
-    for version in (item.get("modelVersions") or [])[:12]:
-        if not isinstance(version, dict):
-            continue
-        file = model_file(version)
-        sha256 = str(((file or {}).get("hashes") or {}).get("SHA256") or "").lower()
-        installed = (hashes.get(sha256) if sha256 else None) or (names.get(str(file["name"]).lower()) if file else None)
-        versions.append({"id": version.get("id"), "name": str(version.get("name") or ""), "base_model": str(version.get("baseModel") or ""),
-                         "trigger_words": text_list(version.get("trainedWords")), "early_access": version.get("availability") == "EarlyAccess",
-                         "file": file and {"name": str(file.get("name")), "size": round(float(file.get("sizeKB") or 0) * 1024)}, "installed": installed,
-                         "images": images_of(version, 4)})
-    stats, creator = item.get("stats") if isinstance(item.get("stats"), dict) else {}, item.get("creator") if isinstance(item.get("creator"), dict) else {}
-    return {"id": item.get("id"), "name": str(item.get("name") or ""), "type": str(item.get("type") or ""), "creator": str(creator.get("username") or ""),
-            "nsfw": bool(item.get("nsfw")), "downloads": stats.get("downloadCount") or 0, "likes": stats.get("thumbsUpCount") or 0,
-            "url": f"https://civitai.com/models/{item.get('id')}", "versions": versions}
-async def search(kind, query="", base="", sort="", nsfw=False, cursor=""):
-    params = [("limit", "24"), ("sort", sort if sort in SORTS else SORTS[0]), ("nsfw", "true" if nsfw else "false")]
-    params += [("types", civitai_type) for civitai_type in civitai_types(kind)]
-    params += [(key, value[:200]) for key, value in (("query", query.strip()), ("baseModels", base.strip()), ("cursor", cursor)) if value]
-    data, index = await asyncio.gather(civitai_json("/models", params), in_thread(local_index, kind)) # The files are read while Civitai answers.
-    items = [search_item(item, index) for item in data.get("items") or [] if isinstance(item, dict)]
+    def installed(version):
+        return hashes.get(version["sha256"]) or (names.get(version["file"]["name"].lower()) if version["file"] else None)
+    return {**item, "versions": [{**{key: value for key, value in version.items() if key != "sha256"}, "installed": installed(version)} for version in item["versions"]]}
+# An answer of Civitai in the form shape(data) gives it, kept for a few minutes. Only that form is kept: Civitai's own is many times bigger.
+async def kept_answer(path, params, shape):
+    key, now = (path, *params), time.monotonic()
+    if key in ANSWERS and now - ANSWERS[key][0] < ANSWERS_FOR:
+        return ANSWERS[key][1]
+    answer = await in_thread(shape, await civitai_json(path, params))
+    ANSWERS.pop(key, None)
+    ANSWERS[key] = (now, answer)
+    while len(ANSWERS) > ANSWERS_KEPT:
+        ANSWERS.pop(next(iter(ANSWERS))) # The oldest.
+    return answer
+def search_answer(data):
     metadata = data.get("metadata") if isinstance(data.get("metadata"), dict) else {}
-    return {"items": items, "next": metadata.get("nextCursor")}
+    return {"items": [search_item(item) for item in listed(data.get("items")) if isinstance(item, dict)], "next": metadata.get("nextCursor")}
+async def search(kind, filters):
+    sort, period = filters.get("sort"), filters.get("period")
+    params = [("limit", "24"), ("sort", sort if sort in SORTS else SORTS[0]), ("nsfw", "true" if query_flag(filters, "nsfw") else "false")]
+    params += [("types", civitai_type) for civitai_type in civitai_types(kind)]
+    params += [("period", period)] if period in PERIODS else []
+    params += [(name, filters[key].strip()[:200]) for key, name in (("query", "query"), ("base", "baseModels"), ("tag", "tag"), ("creator", "username"), ("cursor", "cursor"))
+               if filters.get(key, "").strip()]
+    answer, index = await asyncio.gather(kept_answer("/models", params, search_answer), in_thread(local_index, kind)) # The files are read while Civitai answers.
+    return {**answer, "items": [with_installed(item, index) for item in answer["items"]]}
+# A model's page in the store: what its card has, with every version, more pictures, and what its creator wrote about the model and each version.
+# That is HTML from anyone on Civitai: it goes to the browser as plain text.
+def page_answer(data):
+    item = search_item(data, images=20, versions=40)
+    notes = {version.get("id"): html_text(version.get("description")) for version in listed(data.get("modelVersions"))[:40] if isinstance(version, dict)}
+    return {**item, "description": html_text(data.get("description")), "versions": [{**version, "notes": notes.get(version["id"], "")} for version in item["versions"]]}
+async def store_page(kind, model_id):
+    civitai_types(kind)
+    if not re.fullmatch(r"[0-9]{1,12}", model_id):
+        raise web.HTTPBadRequest(text="Civitai: id must be a model number.")
+    answer, index = await asyncio.gather(kept_answer(f"/models/{int(model_id)}", (), page_answer), in_thread(local_index, kind))
+    return with_installed(answer, index)
 
 
 # The Civitai pages of the models already looked up, asked again when ComfyUI's page opens (web/updates.js), so a newer version shows (🆕) before
@@ -621,8 +652,11 @@ def register_routes():
     @routes.get("/modelforge/civitai/search")
     async def civitai_search(request):
         query = request.rel_url.query
-        return web.json_response(await search(query.get("kind", "loras"), query.get("query", ""), query.get("base", ""), query.get("sort", ""),
-                                              query_flag(query, "nsfw"), query.get("cursor", "")))
+        return web.json_response(await search(query.get("kind", "loras"), query))
+    @routes.get("/modelforge/civitai/model")
+    async def civitai_model(request):
+        query = request.rel_url.query
+        return web.json_response(await store_page(query.get("kind", "loras"), query.get("id", "")))
     @routes.post("/modelforge/civitai/updates")
     async def civitai_updates(request):
         answer = await check_updates()
@@ -650,6 +684,7 @@ def register_routes():
             raise web.HTTPBadRequest(text="Civitai: that is not an API key (letters and digits, from Civitai → Account settings → API keys).")
         try:
             await in_thread(save_key, key.strip())
+            ANSWERS.clear() # Another account may see other models.
         except OSError as error:
             raise web.HTTPBadRequest(text=f"Civitai: the key could not be saved: {error.strerror or error}.") from None
         _key, source = await in_thread(api_key)

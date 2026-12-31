@@ -157,3 +157,23 @@ def test_folders_of_a_list_and_what_is_in_them():
     source = js_source("model_files.js", "pathParts", "folderOf", "inFolder")
     cases = [[entry("a/b/x.pt"), ""], [entry("a/b/x.pt"), "a"], [entry("a\\b\\x.pt"), "a/b"], [entry("ab/x.pt"), "a"], [entry("x.pt"), "a"]]
     assert run(source, "inFolder", cases) == [True, True, True, False, False]
+
+
+def test_the_store_offers_the_version_for_the_base_model_asked_for():
+    file = {"name": "x.safetensors"}
+    moss, anima, old, none = ({"id": 1, "base_model": "MOSS Image", "file": file}, {"id": 2, "base_model": "Anima", "file": file},
+                              {"id": 3, "base_model": "Anima", "file": file}, {"id": 4, "base_model": "Anima", "file": None})
+    cases = [[[moss, anima, old], "Anima"], [[moss, anima], ""], [[moss], "Anima"], [[none, moss], "Anima"], [[none], "Anima"], [[], "Anima"]]
+    answers = run(js_source("model_store.js", "pickVersion"), "((...args) => pickVersion(...args)?.id ?? null)", cases)
+    assert answers == [2, 1, 1, 1, 4, None]
+
+
+def test_the_store_says_update_only_for_an_older_version_of_the_same_base_model():
+    new, other, old = {"id": 1, "base_model": "Anima"}, {"id": 2, "base_model": "Pony", "here": 1}, {"id": 3, "base_model": "Anima", "here": 1}
+    function = "((list, index) => olderHere(list, list[index], (version) => version.here)?.id ?? null)"
+    assert run(js_source("model_store.js", "olderHere"), function, [[[new, other, old], 0], [[new, other], 0], [[old, new], 1]]) == [3, None, None]
+
+
+def test_the_store_opens_with_the_base_model_most_files_are_for():
+    files = [{"base_model": base} for base in ("Pony", "Anima", "", "Anima", None)]
+    assert run(js_source("model_store.js", "usualBase"), "usualBase", [[files], [[]]]) == ["Anima", ""]

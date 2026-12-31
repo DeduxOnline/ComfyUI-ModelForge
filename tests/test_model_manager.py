@@ -12,6 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 import pytest
 from ModelForge import model_info, model_manager
+from ModelForge.html_text import html_text
 from ModelForge.model_info import info_file, read_info, write_info
 
 NEON = b"neon lora weights"
@@ -58,7 +59,9 @@ class CivitaiStandIn(BaseHTTPRequestHandler):
         if url.path == "/api/v1/models/30": # Neon's page: tags, counts, versions.
             return self.answer(200, {"id": 30, "name": "Neon", "tags": ["neon", "style"], "creator": {"username": "maker"},
                                      "stats": {"downloadCount": 5, "thumbsUpCount": 2, "tippedAmountCount": 1},
-                                     "modelVersions": [{"id": 301, "name": "v1", "baseModel": "Illustrious", "publishedAt": "2026-02-01T00:00:00Z"}]})
+                                     "description": "<h1>Neon</h1><p>Use &lt;0.8&gt;<br>or less</p><script>alert(1)</script>",
+                                     "modelVersions": [{"id": 301, "name": "v1", "baseModel": "Illustrious", "publishedAt": "2026-02-01T00:00:00Z",
+                                                        "description": "<ul><li><p>brighter</p></li></ul>", "files": versions[301]["files"], "images": versions[301]["images"]}]})
         if url.path.startswith("/api/v1/model-versions/"):
             number = int(url.path.rsplit("/", 1)[1])
             return self.answer(200, versions[number]) if number in versions else self.answer(404, {"error": "not found"})
@@ -121,6 +124,52 @@ def test_search_shapes_civitai_answer_and_marks_what_is_here(api, models, civita
     assert query["baseModels"] == ["Illustrious"] and query["sort"] == ["Newest"] and query["nsfw"] == ["true"]
     api("GET", "/modelforge/civitai/search?sort=Best&cursor=page2")
     assert civitai.requests[-1][1]["sort"] == ["Highest Rated"] and civitai.requests[-1][1]["nsfw"] == ["false"] and civitai.requests[-1][1]["cursor"] == ["page2"]
+
+
+def test_a_shelf_of_the_store_asks_for_its_period_tag_and_creator(api, models, civitai):
+    api("GET", "/modelforge/civitai/search?kind=loras&sort=Most%20Downloaded&period=Week&tag=style&creator=maker")
+    query = civitai.requests[-1][1]
+    assert query["sort"] == ["Most Downloaded"] and query["period"] == ["Week"] and query["tag"] == ["style"] and query["username"] == ["maker"]
+    api("GET", "/modelforge/civitai/search?period=Century&tag=%20")
+    assert "period" not in civitai.requests[-1][1] and "tag" not in civitai.requests[-1][1]
+
+
+def test_an_answer_of_civitai_is_kept_a_while_but_not_which_files_are_here(api, models, civitai, monkeypatch):
+    url = "/modelforge/civitai/search?kind=loras&query=neon"
+    installed = lambda: api("GET", url)[1]["items"][0]["versions"][0]["installed"]
+    assert installed() is None
+    models("loras", "neon_style.safetensors", NEON)
+    assert installed() == "neon_style.safetensors" and len(civitai.requests) == 1 # Asked once; the new file is seen.
+    api("POST", "/modelforge/civitai/key", {"key": "goodkey123"}) # Another account: asked again.
+    api("GET", url)
+    assert len(civitai.requests) == 2
+    monkeypatch.setattr(model_manager, "ANSWERS_FOR", 0)
+    api("GET", url)
+    assert len(civitai.requests) == 3
+    monkeypatch.setattr(model_manager, "ANSWERS_KEPT", 2)
+    for word in "abc":
+        api("GET", f"/modelforge/civitai/search?query={word}")
+    assert len(model_manager.ANSWERS) == 2
+
+
+def test_a_model_page_of_the_store_has_its_texts_as_plain_text(api, models, civitai):
+    models("loras", "neon_style.safetensors", NEON)
+    status, page = api("GET", "/modelforge/civitai/model?kind=loras&id=30")
+    assert status == 200 and page["name"] == "Neon" and page["creator"] == "maker" and page["tags"] == ["neon", "style"] and page["likes"] == 2
+    assert page["description"] == "Neon\n\nUse <0.8>\nor less"
+    version, = page["versions"]
+    assert version["notes"] == "• brighter" and version["published"].startswith("2026-02-01") and version["installed"] == "neon_style.safetensors"
+    assert version["images"][0]["page"] == "https://civitai.com/images/1" and "sha256" not in version
+    assert api("GET", "/modelforge/civitai/model?kind=loras&id=31")[0] == 404
+    for query in ("kind=loras", "kind=loras&id=../30", "kind=loras&id=-1", "kind=text_encoders&id=30", "kind=nope&id=30"):
+        assert api("GET", f"/modelforge/civitai/model?{query}")[0] == 400
+
+
+def test_html_becomes_text():
+    assert html_text("<p>a</p><p></p><p></p><div>b   c</div><ul><li>d</li><li><p>e</p></li></ul>") == "a\n\nb c\n\n• d\n• e"
+    assert html_text("<style>p{}</style>x &amp; y<img src=x onerror=alert(1)>") == "x & y"
+    assert html_text(None) == html_text(5) == html_text("") == ""
+    assert len(html_text("word " * 100_000)) == 20_000
 
 
 def test_search_without_civitai_is_a_clear_error(api, models):

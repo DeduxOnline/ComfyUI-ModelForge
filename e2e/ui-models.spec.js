@@ -412,15 +412,16 @@ for (const vue of [true, false]) {
       }
     });
 
-    test("Find on Civitai: the Search button, the order, base model and NSFW choices search again, the blur switch, the Civitai link and the API key", async ({ page }) => {
+    test("Civitai store: the Search button, the order, base model and NSFW choices search again, the blur switch, the Civitai link and the API key", async ({ page }) => {
       const [loader] = await addNodes(page, [{ type: "LoraLoader" }]);
       await clickMenu(page, loader, "ModelForge.ModelBrowser", "LoRAs");
       await page.locator(".dflb button.find").click();
       const dialog = page.locator(".dfcv");
       const searched = (text) => page.waitForRequest((sent) => sent.url().includes("/modelforge/civitai/search") && sent.url().includes(text));
+      await dialog.locator('select[title="Base model"]').selectOption("");
       await dialog.locator("input.query").fill("neon");
       await Promise.all([searched("query=neon"), dialog.locator("button.go", { hasText: "Search" }).click()]);
-      await expect(dialog.locator(".card")).toHaveCount(1);
+      await expect(dialog.locator(".grid .card")).toHaveCount(1);
       await Promise.all([searched("sort=Newest"), dialog.locator('select[title="Order"]').selectOption("Newest")]);
       await Promise.all([searched("base=Illustrious"), dialog.locator('select[title="Base model"]').selectOption("Illustrious")]);
       await Promise.all([searched("nsfw=1"), dialog.locator("label", { hasText: /^NSFW$/ }).locator("input").check()]);
@@ -431,9 +432,9 @@ for (const vue of [true, false]) {
       await expect.poll(() => page.evaluate(() => window.app.extensionManager.setting.get("ModelForge.BlurNSFW"))).toBe(false);
       await blur.check();
       await expect.poll(() => page.evaluate(() => window.app.extensionManager.setting.get("ModelForge.BlurNSFW"))).toBe(true);
-      const neon = dialog.locator(".card", { hasText: "Neon" });
+      await dialog.locator(".grid .card .title", { hasText: "Neon" }).click();
       const opened = page.context().waitForEvent("page");
-      await neon.locator("button", { hasText: "Civitai ↗" }).click();
+      await dialog.locator(".install button", { hasText: "Civitai ↗" }).click();
       const civitai = await opened;
       await expect(civitai).toHaveURL(/\/models\/50/); // Neon's page on Civitai (id 50), not the browser.
       await civitai.close();
@@ -457,22 +458,35 @@ for (const vue of [true, false]) {
       await clickMenu(page, loader, "ModelForge.ModelBrowser", "LoRAs");
       await page.locator(".dflb button.find").click();
       const dialog = page.locator(".dfcv");
-      await expect(dialog.locator(".card", { hasText: "Ink" })).toContainText("Already here: style/ink.safetensors"); // Known by its hash.
+      await dialog.locator('select[title="Base model"]').selectOption("");
+      const popular = dialog.locator(".shelf", { hasText: "Popular this week" });
+      await expect(popular.locator(".card", { hasText: "Ink" }).locator(".installed")).toHaveAttribute("title", /style[\\/]ink\.safetensors/); // Known by its hash.
+      await expect(dialog.locator(".shelf", { hasText: "Styles" }).locator(".card .title")).toHaveText(["Neon"]); // By Civitai's tag.
       await dialog.locator("input.query").fill("neon");
       await dialog.locator("input.query").press("Enter");
-      await expect(dialog.locator(".card")).toHaveCount(1);
-      const neon = dialog.locator(".card", { hasText: "Neon" });
+      await expect(dialog.locator(".grid .card")).toHaveCount(1);
+      const neon = dialog.locator(".grid .card", { hasText: "Neon" });
       await expect(neon).toContainText("by e2e");
       await expect(neon.locator(".base")).toHaveText("Illustrious");
-      await neon.locator("select").selectOption({ label: "v1 · SDXL 1.0" }); // The other version.
+      await dialog.locator('select[title="Base model"]').selectOption("SDXL 1.0"); // Its other version is the one for this base model.
       await expect(neon.locator(".base")).toHaveText("SDXL 1.0");
+      await neon.locator(".title").click(); // Its page.
+      const install = dialog.locator(".install");
+      await expect(dialog.locator(".page-head h3")).toHaveText("Neon");
+      await expect(install.locator("select option:checked")).toHaveText("v1 · SDXL 1.0");
+      await expect(dialog.locator(".text")).toHaveText("Glowing signs."); // Text only: what a script of the page would do isn't done.
+      expect(await page.evaluate(() => window.hacked)).toBeUndefined();
+      await expect(dialog.locator(".shelf", { hasText: "More by e2e" }).locator(".card")).toHaveCount(0); // Nothing else of theirs for SDXL.
       await dialog.locator("input[list]").fill(folder);
-      await neon.locator("button", { hasText: "Download" }).click();
+      await install.locator("button", { hasText: "Install" }).click();
       await expect(dialog.locator(".job.done", { hasText: `${folder}/neon_glow_v1.safetensors` })).toContainText("Done"); // Earlier downloads are listed too.
-      await expect(neon).toContainText(`Already here: ${folder}/neon_glow_v1.safetensors`);
-      await expect(neon.locator("button", { hasText: "Download" })).toBeDisabled();
+      await expect(install.locator(".installed")).toHaveAttribute("title", `${folder}/neon_glow_v1.safetensors`);
+      await expect(install.locator("button", { hasText: "Install" })).toHaveCount(0);
+      await page.keyboard.press("Escape"); // Back to the list, where the card knows it too.
+      await expect(neon.locator(".installed")).toBeVisible();
+      await neon.locator("button", { hasText: /^Use$/ }).click(); // The store closes, and the node has it.
+      await expect.poll(() => widgetValue(page, loader, "lora_name")).toMatch(new RegExp(`${folder}[\\\\/]neon_glow_v1\\.safetensors`));
       expect(fs.readFileSync(loras(folder, "neon_glow_v1.safetensors"), "utf8")).toBe(DOWNLOADS[502]);
-      await page.keyboard.press("Escape"); // Closes only the Civitai dialog: the browser shows the new LoRA.
       await expect(dialog).toHaveCount(0);
       const card = page.locator(".dflb .card", { hasText: "Neon - v1" });
       await expect(card).toContainText("SDXL 1.0");
@@ -499,6 +513,38 @@ for (const vue of [true, false]) {
       await expect(page.locator(".dflb")).toHaveCount(0);
     });
 
+    test("Civitai store: Back through the pages, a tag, See all, another kind, and Use from the sidebar panel", async ({ page }) => {
+      const [loader] = await addNodes(page, [{ type: "LoraLoader" }]);
+      await openPanel(page);
+      await select(page, [loader]);
+      await page.locator('.dfsb [data-kind="loras"]').click();
+      await page.locator(".dfsb .find").click();
+      const dialog = page.locator(".dfcv"), back = dialog.locator("button.back");
+      await dialog.locator('select[title="Base model"]').selectOption("");
+      await expect(back).toBeHidden();
+      const fresh = dialog.locator(".shelf", { hasText: "Highest rated this month" });
+      await fresh.locator("button.all").click();
+      await expect(dialog.locator('select[title="Counted over"]')).toHaveValue("Month");
+      await expect(dialog.locator(".grid .card")).toHaveCount(2);
+      await dialog.locator(".grid .title", { hasText: "Neon" }).click();
+      await expect(dialog.locator(".shelf", { hasText: "More by e2e" }).locator(".card .title")).toHaveText(["Ink"]); // Not the model itself.
+      await dialog.locator(".tags button", { hasText: "neon" }).click();
+      await expect(dialog.locator(".view h3")).toHaveText("Tag: neon");
+      await expect(dialog.locator(".grid .card")).toHaveCount(1);
+      await back.click();
+      await expect(dialog.locator(".page-head h3")).toHaveText("Neon");
+      await page.keyboard.press("Escape"); // Back as well, while there is something to go back to.
+      await expect(dialog.locator(".grid .card")).toHaveCount(2);
+      await dialog.locator('[data-kind="checkpoints"]').click(); // Another kind: its front page.
+      await expect(dialog.locator(".shelf", { hasText: "Popular this week" }).locator(".card .title")).toHaveText(["Studio XL"]);
+      await expect(back).toBeHidden();
+      await dialog.locator('[data-kind="loras"]').click();
+      await dialog.locator(".shelf", { hasText: "Popular this week" }).locator(".card", { hasText: "Ink" }).locator("button", { hasText: /^Use$/ }).click();
+      await expect(dialog).toHaveCount(0);
+      await expect.poll(() => widgetValue(page, loader, "lora_name")).toMatch(/style[\\/]ink\.safetensors/);
+      await expect(page.locator(".dfsb .status")).toContainText("ink is now in");
+    });
+
     test("Checkpoint Browser puts a checkpoint in Load Checkpoint", async ({ page }) => {
       const [loader] = await addNodes(page, [{ type: "CheckpointLoaderSimple" }]);
       expect(await menuItems(page, loader, "ModelForge.ModelBrowser")).toEqual(["Browse checkpoints"]);
@@ -515,10 +561,12 @@ for (const vue of [true, false]) {
       await clickMenu(page, loader, "ModelForge.ModelBrowser", "checkpoints");
       await page.locator(".dflb button.find").click();
       const dialog = page.locator(".dfcv");
-      await expect(dialog.locator("h2")).toHaveText("Find checkpoints on Civitai");
-      await expect(dialog.locator(".card")).toHaveCount(1); // Civitai's Checkpoints only: no LoRA.
+      await dialog.locator('select[title="Base model"]').selectOption("");
+      await expect(dialog.locator("button.on")).toHaveText("Checkpoints");
+      const popular = dialog.locator(".shelf", { hasText: "Popular this week" });
+      await expect(popular.locator(".card")).toHaveCount(1); // Civitai's Checkpoints only: no LoRA.
       await dialog.locator("input[list]").fill(folder);
-      await dialog.locator(".card", { hasText: "Studio XL" }).locator("button", { hasText: "Download" }).click();
+      await popular.locator(".card", { hasText: "Studio XL" }).locator("button", { hasText: "Install" }).click();
       await page.keyboard.press("Escape"); // The download goes on with its window closed, and the browser shows the model when it is done.
       const card = page.locator(".dflb .card", { hasText: "Studio XL - v1" });
       await expect(card).toBeVisible();
@@ -541,7 +589,7 @@ for (const vue of [true, false]) {
       await page.locator(".dflb .card", { hasText: "flux1-schnell" }).locator("button", { hasText: /^Use$/ }).click();
       await expect.poll(() => widgetValue(page, loader, "unet_name")).toMatch(/flux[\\/]flux1-schnell\.safetensors/);
       await page.locator(".dflb button.find").click();
-      await expect(page.locator(".dfcv h2")).toHaveText("Find diffusion models on Civitai");
+      await expect(page.locator(".dfcv button.on")).toHaveText("Diffusion models");
       await expect(page.locator(".dfcv .hint")).toContainText("diffusion model alone"); // Civitai has them as Checkpoints.
       await page.keyboard.press("Escape");
       await page.keyboard.press("Escape");

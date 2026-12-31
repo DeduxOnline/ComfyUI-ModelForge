@@ -5,7 +5,8 @@ import { addStyleOnce, background, element, openLink } from "./dom.js";
 import { blurSwitch } from "./media.js";
 import { closeMenu, showMenu, withMenu } from "./menu.js";
 import { openBrowser } from "./model_browser.js";
-import { BROWSERS, ORDERS, SORTS, basesOf, fetchList, fileActions, findOnCivitai, foldersOf, inFolder, infoThen, lookUp, matchesSearch, onModelsChanged, pictureOf, setWidget, shortName,
+import { openStore } from "./model_store.js";
+import { BROWSERS, ORDERS, SORTS, basesOf, fetchList, fileActions, foldersOf, inFolder, infoThen, lookUp, matchesSearch, onModelsChanged, pictureOf, setWidget, shortName,
   sizeText, statusLine, targetsOf } from "./model_files.js";
 import { dragSource, dropOnCanvas } from "./move_dialog.js";
 import { updatesRunning } from "./updates.js";
@@ -211,6 +212,9 @@ function showKind(spec) {
   background(show(spec));
 }
 
+// The store; Use there puts the installed model in the selected node.
+const findModels = () => background(openStore(current, filesOf(current), (spec) => (file, event) => useInSelected(spec, { file }, event)));
+
 function build() {
   const last = recall(MEMORY);
   current = BROWSERS.find((spec) => spec.kind === last.kind) ?? BROWSERS[0];
@@ -226,7 +230,7 @@ function build() {
   sort.value = filters.sort;
   ui = { say, scroll: last.scroll ?? 0, folder: select("folder"), base: select("base"), favorites: toggle("favorites", "Show only your favorites", "★"),
     updates: toggle("updates", "Show only the models with a newer version on Civitai (known once looked up)", "🆕"), count: element("span", { class: "count" }),
-    find: element("button", { class: "find", title: "Find on Civitai and download", onclick: () => findOnCivitai(current, filesOf(current)) }, "＋"),
+    find: element("button", { class: "find", title: "Find on Civitai and download", onclick: findModels }, "＋"),
     tabs: element("div", { class: "row tabs" }, ...BROWSERS.map((spec) => element("button", { "data-kind": spec.kind, onclick: () => showKind(spec) }, spec.plural.replace(/^./, (letter) => letter.toUpperCase())))),
     grid: element("div", { class: "grid", onscroll: () => { if (visible()) ui.scroll = ui.grid.scrollTop; } }) };
   // The whole browser, for the selected node when it has a list of the kind.

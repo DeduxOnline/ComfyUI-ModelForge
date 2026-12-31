@@ -35,7 +35,10 @@ function startCivitai() {
     if (url.pathname === "/api/v1/models") {
       const query = (url.searchParams.get("query") || "").toLowerCase();
       const types = url.searchParams.getAll("types"); // LORA, LoCon, DoRA for LoRAs; Checkpoint for checkpoints and diffusion models.
-      return json(response, 200, { items: CIVITAI_MODELS.filter((model) => model.name.toLowerCase().includes(query) && types.includes(model.type)), metadata: {} });
+      const tag = url.searchParams.get("tag"), creator = url.searchParams.get("username"), base = url.searchParams.get("baseModels");
+      return json(response, 200, { items: CIVITAI_MODELS.filter((model) => model.name.toLowerCase().includes(query) && types.includes(model.type)
+        && (!tag || model.tags?.includes(tag)) && (!creator || model.creator.username === creator)
+        && (!base || model.modelVersions.some((version) => version.baseModel === base))), metadata: {} });
     }
     const page = /^\/api\/v1\/models\/(\d+)$/.exec(url.pathname);
     if (page) return CIVITAI_PAGES[page[1]] ? json(response, 200, CIVITAI_PAGES[page[1]]) : json(response, 404, { error: "Model not found" });

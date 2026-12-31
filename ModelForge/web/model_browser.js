@@ -1,6 +1,7 @@
 import { app } from "../../scripts/app.js";
 import { watchDownloads } from "./civitai.js";
-import { BROWSERS, ORDERS, SORTS, basesOf, deleteNote, fetchList, fileActions, findOnCivitai, folderOf, foldersOf, inFolder, infoThen, lookUp, matchesSearch, modelsChanged, pathParts,
+import { openStore } from "./model_store.js";
+import { BROWSERS, ORDERS, SORTS, basesOf, deleteNote, fetchList, fileActions, folderOf, foldersOf, inFolder, infoThen, lookUp, matchesSearch, modelsChanged, pathParts,
   pictureOf, setWidget, shortName, sizeText, statusLine, targetOf, targetsOf } from "./model_files.js";
 import { request } from "./comfy.js";
 import { dragSource, dropTarget, pickFolder } from "./move_dialog.js";
@@ -256,14 +257,16 @@ export async function openBrowser(node, spec, target = targetOf(node, spec)) {
     if (!entry) return;
     files = files.map((file) => (file.file === entry.file ? entry : file));
   }
+  function useFile(file) {
+    setWidget(node, target.model, file);
+    selectedFile = file;
+    say(`${shortName(file)} is now in ${target.model.name}.`);
+    draw();
+  }
+  const storeUse = (shown) => (target?.model && shown.kind === kind ? useFile : null); // Use in the store: for this node's list.
   function action(entry) {
     if (target?.model) {
-      const use = element("button", { class: "go", onclick: () => {
-        setWidget(node, target.model, entry.file);
-        selectedFile = entry.file;
-        say(`${shortName(entry.file)} is now in ${target.model.name}.`);
-        draw();
-      } }, entry.file === target.model.value ? "In use" : "Use");
+      const use = element("button", { class: "go", onclick: () => useFile(entry.file) }, entry.file === target.model.value ? "In use" : "Use");
       use.disabled = entry.file === target.model.value;
       return [use];
     }
@@ -539,7 +542,7 @@ export async function openBrowser(node, spec, target = targetOf(node, spec)) {
   dialog.append(
     heading,
     element("div", { class: "top" }, search, base, tagFilter, sort, dupesButton, updatesButton, selectMode, lookAll, blurToggle,
-      ...(spec.manage && spec.civitai !== false ? [element("button", { class: "go find", title: `Search Civitai and download ${spec.plural} into models/${kind}`, onclick: () => findOnCivitai(spec, files) }, "＋ Find on Civitai")] : []),
+      ...(spec.manage && spec.civitai !== false ? [element("button", { class: "go find", title: `Search Civitai and download ${spec.plural} into models/${kind}`, onclick: () => background(openStore(spec, files, storeUse)) }, "＋ Find on Civitai")] : []),
       keysButton(`${spec.title} Browser`, KEYS), element("button", { onclick: close }, "Close")),
     element("div", { class: "top" }, element("span", { class: "muted" }, hint), status),
     element("div", { class: "main" }, tree, element("div", { class: "cards" }, batch, grid)));

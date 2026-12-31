@@ -63,7 +63,7 @@ const CIVITAI_VERSIONS = {
 const ink = Object.entries(CIVITAI).find(([, version]) => version.model.name === "Ink");
 CIVITAI_VERSIONS[199].modelId = ink[1].modelId; // Of the same model as the test file.
 const CIVITAI_MODELS = [
-  { id: 50, name: "Neon", type: "LORA", nsfw: false, creator: { username: "e2e" }, tags: ["style", "neon"], stats: { downloadCount: 1234, thumbsUpCount: 56 }, modelVersions: [CIVITAI_VERSIONS[501], CIVITAI_VERSIONS[502]] },
+  { id: 50, name: "Neon", type: "LORA", nsfw: false, creator: { username: "e2e" }, tags: ["style", "neon"], description: "<p>Glowing <b>signs</b>.</p><script>window.hacked = 1</script>", stats: { downloadCount: 1234, thumbsUpCount: 56 }, modelVersions: [CIVITAI_VERSIONS[501], CIVITAI_VERSIONS[502]] },
   { id: ink[1].modelId, name: "Ink", type: "LORA", nsfw: false, creator: { username: "e2e" }, stats: { downloadCount: 7, thumbsUpCount: 1 },
     modelVersions: [{ ...ink[1], files: [{ id: 9, name: "ink.safetensors", sizeKB: 1, primary: true, type: "Model", hashes: { SHA256: ink[0] }, downloadUrl: `${host}/download/9` }] }] },
   { id: 60, name: "Studio XL", type: "Checkpoint", nsfw: false, creator: { username: "e2e" }, stats: { downloadCount: 99, thumbsUpCount: 9 }, modelVersions: [CIVITAI_VERSIONS[601]] },

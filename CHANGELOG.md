@@ -11,6 +11,9 @@ nodes and features, a patch for fixes. Each version is a [release on GitHub](htt
 - A **ModelForge** tab in ComfyUI's sidebar: your LoRAs, checkpoints, diffusion models, text encoders and VAEs as small cards beside the canvas, with
   search, filters and favorites. A click puts a model in the selected node; a card dragged onto the canvas goes into the loader under it, or
   into a new one. Its right-click menu has Model info, the Civitai lookup, rename, move and delete with ↶ Undo; ⤢ opens the whole model browser.
+- **＋ Find on Civitai** is now a store: a front page with shelves (popular this week, new, highest rated, styles, characters...) for the base model
+  most of your files are for, a page for each model (pictures, versions, what's new, the creator's description, tags, more by the creator), and
+  **Install**, **Update** or **Use** on every card. Back returns to where you were; LoRAs, checkpoints, diffusion models and VAEs are one click apart.
 - Model browsers: two versions of one Civitai model are shown like duplicates (⧉ on the cards, side by side with **⧉ Duplicates**), and 🆕 is only
   on models whose newer version you don't have yet.
 - Newer versions of your models are looked for when you open ComfyUI (at most every 12 hours): the models already looked up are asked for on Civitai

@@ -77,6 +77,7 @@ def offline_civitai(monkeypatch, tmp_path):
     for variable in ("NO_PROXY", "no_proxy"):
         monkeypatch.setenv(variable, ",".join(filter(None, ["127.0.0.1", "localhost", os.environ.get(variable)])))
     model_manager.JOBS.clear()
+    model_manager.ANSWERS.clear()
     yield
     model_manager.JOBS.clear()
 
