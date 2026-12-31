@@ -1,7 +1,7 @@
 import { app } from "../../scripts/app.js";
 import { watchDownloads } from "./civitai.js";
 import { openStore } from "./model_store.js";
-import { BROWSERS, ORDERS, SORTS, basesOf, deleteNote, fetchList, fileActions, folderOf, foldersOf, inFolder, infoThen, lookUp, matchesSearch, modelsChanged, pathParts,
+import { BROWSERS, ORDERS, SORTS, basesOf, deleteNote, fetchList, fileActions, folderOf, foldersOf, inFolder, infoThen, lookUp, matchesSearch, modelsChanged, onModelsChanged, pathParts,
   pictureOf, setWidget, shortName, sizeText, statusLine, targetOf, targetsOf } from "./model_files.js";
 import { request } from "./comfy.js";
 import { dragSource, dropTarget, pickFolder } from "./move_dialog.js";
@@ -121,8 +121,10 @@ export async function openBrowser(node, spec, target = targetOf(node, spec)) {
   const stopWatching = watchDownloads((_jobs, finished) => {
     if (finished.some((job) => job.kind === kind && !ownDownloads.has(job.id))) background(reload().then(() => say("The download is done: it is in the list.")));
   });
+  const stopListening = onModelsChanged((changed) => { if (changed === kind) background(reload()); }); // The store over it changed a file.
   function close() {
     stopWatching();
+    stopListening();
     remember(`browser.${kind}`, { search: search.value, sort: sort.value, tag: tagFilter.value, scroll: grid.scrollTop }); // Opens where it was closed.
     stopSize();
     closeMenu();

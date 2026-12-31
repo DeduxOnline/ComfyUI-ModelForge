@@ -3,7 +3,7 @@ import { api } from "../../scripts/api.js";
 import { MODEL_FILE, openModelInfo } from "./model_info.js";
 import { request } from "./comfy.js";
 import { pickFolder } from "./move_dialog.js";
-import { askConfirm, askText, background, element } from "./dom.js";
+import { askConfirm, askText, background, element, openLink } from "./dom.js";
 import { civitaiMedia } from "./media.js";
 
 // The model files, for the model browsers (model_browser.js) and the sidebar panel (model_panel.js): the kinds, which list of a node takes a kind,
@@ -97,9 +97,9 @@ export const basesOf = (files) => [...new Set(files.map((entry) => entry.base_mo
 export const foldersOf = (files) => [...new Set(files.flatMap((item) => { const parts = pathParts(item.file).slice(0, -1); return parts.map((_, index) => parts.slice(0, index + 1).join("/")); }))]
   .sort((a, b) => a.localeCompare(b));
 
-// Told when a model browser closes, with its kind: what it changed is then shown in the sidebar panel too.
+// Told when a model browser closes or the store changes a file, with the kind: the other windows and the sidebar panel then show it too.
 const listeners = new Set();
-export const onModelsChanged = (listener) => { listeners.add(listener); };
+export const onModelsChanged = (listener) => { listeners.add(listener); return () => listeners.delete(listener); };
 export const modelsChanged = (kind) => { for (const listener of listeners) listener(kind); };
 
 // The Model info dialog of a file; after() once it is closed, to show what it looked up or what you typed there.
@@ -110,6 +110,47 @@ export function infoThen(kind, file, after) {
     clearInterval(watch);
     background(after());
   }, 300);
+}
+
+// One step for ComfyUI's Undo (Ctrl+Z): it looks at the graph after a click on the canvas, which a click elsewhere or a drop is not.
+export function changing(step) {
+  app.canvas.emitBeforeChange?.();
+  try { step(); } finally { app.canvas.emitAfterChange?.(); }
+}
+// The nodes of the open graph that use a renamed file follow it to its new name.
+export function followInGraph(spec, from, to) {
+  const places = (app.canvas.graph?.nodes ?? []).flatMap((node) => targetsOf(node, spec).map(({ model }) => ({ node, model }))).filter(({ model }) => model.value === from);
+  if (places.length) changing(() => places.forEach(({ node, model }) => setWidget(node, model, to)));
+}
+// A newer version is on Civitai, and it isn't here yet.
+export const hasUpdate = (entry, files) => !!entry.newer && !files.some((other) => other.version_id === entry.newer.id);
+export function copyText(text, say) {
+  background(navigator.clipboard?.writeText(text));
+  say(`Copied ${text}.`);
+}
+async function askCivitai(spec, entry, { say, update }) {
+  say(`Looking up ${shortName(entry.file)} (hashing a large file takes a few seconds)…`);
+  try {
+    const { entry: found, problem } = await lookUp(spec.kind, entry.file, entry.checked);
+    update(found);
+    const known = found?.found ? "found on Civitai." : "not on Civitai.";
+    say(`${shortName(entry.file)}: ${problem ?? known}`);
+  } catch (error) {
+    say(`${shortName(entry.file)}: ${error.message}`);
+  }
+}
+// The menu of a file, for the sidebar panel and the store. actions: the kind's fileActions; newer: offer the newer version's download too.
+export function fileItems(spec, entry, { actions, say, update, newer = false }) {
+  const { renameFile, moveFile, deleteFile, setFavorite, downloadNewer } = actions;
+  return [
+    ["🛈 Info", () => infoThen(spec.kind, entry.file, async () => update((await fetchList(spec.kind, entry.file))[0]))],
+    [entry.checked ? "↻ Look up on Civitai again" : "🔍 Look up on Civitai", () => askCivitai(spec, entry, { say, update })],
+    ...(entry.url ? [["Civitai ↗", () => openLink(entry.url)]] : []),
+    [entry.favorite ? "☆ Remove the star" : "★ Add to favorites", () => setFavorite(entry, !entry.favorite)],
+    ["📋 Copy the file name", () => copyText(entry.file, say)],
+    ...(newer ? [[`⬇ Download ${entry.newer.name} next to it`, () => downloadNewer(entry), "The newer version from Civitai, into the same folder; then the old one can go"]] : []),
+    "-", ["✎ Rename…", () => renameFile(entry)], ["⇄ Move…", () => moveFile(entry)], ["🗑 Delete", () => deleteFile(entry)],
+  ];
 }
 
 // A card's picture, with its base model and the star.

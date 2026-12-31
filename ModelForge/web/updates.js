@@ -8,7 +8,7 @@ const SETTING = "ModelForge.CheckUpdates";
 export function updatesText(newer) {
   const named = newer.slice(0, 3).map(({ file, version }) => `${file.split(/[\\/]/).pop().replace(/\.[^.]+$/, "")} (${version})`).join(", ");
   const more = newer.length > 3 ? ` and ${newer.length - 3} more` : "";
-  return `${newer.length} of your models ${newer.length === 1 ? "has" : "have"} a newer version on Civitai: ${named}${more}. 🆕 Updates in the model browsers shows them.`;
+  return `${newer.length} of your models ${newer.length === 1 ? "has" : "have"} a newer version on Civitai: ${named}${more}. Updates in the Civitai store and 🆕 in the model browsers show them.`;
 }
 let running = null;
 export const updatesRunning = () => running; // The check while it runs (its answer), else null.

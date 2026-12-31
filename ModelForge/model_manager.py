@@ -417,7 +417,7 @@ async def store_page(kind, model_id):
 
 # The Civitai pages of the models already looked up, asked again when ComfyUI's page opens (web/updates.js), so a newer version shows (🆕) before
 # anyone asks for it. Many pages in one request, and nothing is hashed: a file never looked up is left out.
-def pages_to_ask():
+def pages_to_ask(again=False): # again: also the ones asked in the last hours.
     pages, here = {}, set() # Model id -> the files of that model; the versions that are here.
     for kind in MANAGED_KINDS:
         for name in folder_paths.get_filename_list(kind):
@@ -428,7 +428,7 @@ def pages_to_ask():
             model_id, checked = civitai.get("model_id"), civitai.get("details_checked")
             if civitai.get("found"):
                 here.add(civitai.get("version_id"))
-            current = isinstance(checked, (int, float)) and time.time() - checked < UPDATES_EVERY
+            current = not again and isinstance(checked, (int, float)) and time.time() - checked < UPDATES_EVERY
             if civitai.get("found") and isinstance(model_id, int) and not current:
                 pages.setdefault(model_id, []).append((kind, name))
     return pages, here
@@ -456,9 +456,9 @@ def keep_pages(asked, answers, here):
     found = [keep_page(kind, name, model_id, {**answers.get(model_id, {}), "details_checked": checked}, here)
              for model_id, files in asked.items() for kind, name in files]
     return [item for item in found if item]
-async def check_updates():
+async def check_updates(again=False):
     async with UPDATES:
-        pages, here = await in_thread(pages_to_ask)
+        pages, here = await in_thread(pages_to_ask, again)
         ids, checked, failed = list(pages), 0, 0
         for start in range(0, len(ids), UPDATES_AT_ONCE):
             asked = {model_id: pages[model_id] for model_id in ids[start:start + UPDATES_AT_ONCE]}
@@ -473,6 +473,8 @@ async def check_updates():
             answers = {item["id"]: civitai_details(item) for item in data.get("items") or [] if isinstance(item, dict) and isinstance(item.get("id"), int)}
             UNSEEN.update({(item["kind"], item["file"]): item for item in await in_thread(keep_pages, asked, answers, here)})
             checked += len(asked)
+        if again and failed and not checked: # You asked for it: told, not only logged.
+            raise web.HTTPBadGateway(text="Civitai could not be reached: try again later.")
         return {"checked": checked, "newer": list(UNSEEN.values())}
 
 
@@ -659,7 +661,7 @@ def register_routes():
         return web.json_response(await store_page(query.get("kind", "loras"), query.get("id", "")))
     @routes.post("/modelforge/civitai/updates")
     async def civitai_updates(request):
-        answer = await check_updates()
+        answer = await check_updates((await json_body(request)).get("again") is True)
         if request.transport is not None and not request.transport.is_closing(): # The page that asked is still there: it is told now.
             UNSEEN.clear()
         return web.json_response(answer)

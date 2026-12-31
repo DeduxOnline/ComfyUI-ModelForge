@@ -569,6 +569,20 @@ def test_the_start_asks_civitai_for_newer_versions_of_known_models(api, models, 
     assert api("POST", "/modelforge/civitai/updates", {})[1] == {"checked": 0, "newer": []} and len(civitai.requests) == 1 # A restart asks nothing.
 
 
+def test_check_now_asks_about_every_known_model_and_says_when_it_cant(api, models, civitai, monkeypatch):
+    looked_up(models, "today.safetensors", 30, time.time()) # Asked today: the start leaves it alone.
+    assert api("POST", "/modelforge/civitai/updates", {})[1] == {"checked": 0, "newer": []}
+    news = [{"kind": "loras", "file": "today.safetensors", "version": "v2"}]
+    assert api("POST", "/modelforge/civitai/updates", {"again": True})[1] == {"checked": 1, "newer": news}
+
+    async def unreachable(*_args, **_kwargs):
+        raise model_manager.web.HTTPBadGateway(text="no network")
+
+    monkeypatch.setattr(model_manager, "civitai_json", unreachable)
+    status, text = api("POST", "/modelforge/civitai/updates", {"again": True})
+    assert status == 502 and "could not be reached" in str(text)
+
+
 def test_news_no_page_got_is_told_to_the_next_one(api, models, civitai):
     looked_up(models, "a.safetensors", 30, 1)
     news = [{"kind": "loras", "file": "a.safetensors", "version": "v2"}]

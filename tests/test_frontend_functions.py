@@ -174,6 +174,20 @@ def test_the_store_says_update_only_for_an_older_version_of_the_same_base_model(
     assert run(js_source("model_store.js", "olderHere"), function, [[[new, other, old], 0], [[new, other], 0], [[old, new], 1]]) == [3, None, None]
 
 
+def test_my_models_says_how_many_are_shown_and_their_size():
+    source = js_source("model_files.js", "sizeText") + "\n" + js_source("model_own.js", "totalText")
+    spec, big, small = {"one": "LoRA", "plural": "LoRAs"}, {"size": 3 * 1024 ** 2}, {"size": 1024 ** 2}
+    cases = [[spec, [big, small], [big, small]], [spec, [small], [big, small]], [spec, [big], [big]], [spec, [], []]]
+    assert run(source, "totalText", cases) == ["2 LoRAs · 4.0 MB", "1 of 2 LoRAs · 1.0 MB", "1 LoRA · 3.0 MB", "0 LoRAs"]
+
+
+@needs_node
+def test_an_update_is_a_newer_version_that_is_not_here_yet():
+    old, new = {"version_id": 1, "newer": {"id": 2}}, {"version_id": 2, "newer": None}
+    assert run(js_source("model_files.js", "hasUpdate"), "hasUpdate", [[old, [old]], [old, [old, new]], [new, [old, new]]]) == [True, False, False]
+
+
+@needs_node
 def test_the_store_opens_with_the_base_model_most_files_are_for():
     files = [{"base_model": base} for base in ("Pony", "Anima", "", "Anima", None)]
     assert run(js_source("model_store.js", "usualBase"), "usualBase", [[files], [[]]]) == ["Anima", ""]

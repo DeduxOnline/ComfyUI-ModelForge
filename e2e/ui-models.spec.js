@@ -545,6 +545,101 @@ for (const vue of [true, false]) {
       await expect(page.locator(".dfsb .status")).toContainText("ink is now in");
     });
 
+    test("Civitai store: My models searches, filters, renames, deletes with Undo and uses your files", async ({ page }) => {
+      const top = `own_${vue ? "vue" : "classic"}`, loras = (...parts) => basePath("models", "loras", ...parts);
+      for (const name of ["one", "two"]) writeFile(`models/loras/${top}/${name}.safetensors`, "x".repeat(1024 * 1024));
+      try {
+        const [loader] = await addNodes(page, [{ type: "LoraLoader", widgets: { lora_name: `${top}/one.safetensors` } }]);
+        await openPanel(page);
+        await select(page, [loader]);
+        await page.locator('.dfsb [data-kind="loras"]').click();
+        await page.locator(".dfsb .find").click();
+        const dialog = page.locator(".dfcv"), cards = dialog.locator(".grid .card"), status = dialog.locator(".status"), mine = dialog.locator('[data-section="mine"]');
+        await mine.click();
+        await expect(dialog.locator('select[title="Base model"]')).toBeHidden(); // The search on Civitai has its own.
+        await dialog.locator("input.query").fill(top);
+        await expect(cards).toHaveCount(2);
+        await expect(dialog.locator(".view h3")).toContainText(/^2 of \d+ LoRAs · 2\.0 MB$/);
+        await dialog.locator('select[title="Folder"]').selectOption("style");
+        await expect(cards).toHaveCount(0);
+        await dialog.locator('select[title="Folder"]').selectOption(top);
+        const card = (name) => dialog.locator(`.grid .card[data-file="${top}/${name}.safetensors"]`);
+        const fromMenu = async (name, item) => {
+          await card(name).locator("button.menu").click();
+          await page.locator(".df-menu button", { hasText: item }).click();
+        };
+        // Escape closes the menu first, then only Model info, not the store.
+        await card("one").locator("button.menu").click();
+        await page.keyboard.press("Escape");
+        await expect(page.locator(".df-menu")).toHaveCount(0);
+        await card("one").locator(".title").click(); // Not looked up yet: Model info.
+        await expect(page.locator(".dfmi")).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(page.locator(".dfmi")).toHaveCount(0);
+        await expect(cards).toHaveCount(2);
+        // Renamed: the node follows, and the sidebar panel has the new name.
+        await answerQuestions(page, ({ prompt }) => (prompt ? `${top}/three` : true));
+        await fromMenu("one", "Rename…");
+        await expect(card("three")).toBeVisible();
+        await expect.poll(() => widgetValue(page, loader, "lora_name")).toBe(`${top}/three.safetensors`);
+        await expect(page.locator(`.dfsb .card[data-file="${top}/three.safetensors"]`)).toHaveCount(1);
+        await fromMenu("two", "Delete");
+        await expect(status).toContainText(`Deleted ${top}/two.safetensors.`);
+        await expect(cards).toHaveCount(1);
+        expect(fs.existsSync(loras(top, "two.safetensors"))).toBe(false);
+        await status.locator("button.undo").click();
+        await expect(cards).toHaveCount(2);
+        expect(fs.existsSync(loras(top, "two.safetensors"))).toBe(true);
+        // Your text encoders are here too, though Civitai's search has none; back in the store it is a kind Civitai has.
+        await dialog.locator('[data-kind="text_encoders"]').click();
+        await expect(dialog.locator(".view h3")).toContainText("text encoder");
+        await dialog.locator('[data-section="store"]').click();
+        await expect(dialog.locator('[data-kind="text_encoders"]')).toBeHidden();
+        await expect(dialog.locator("[data-kind].on")).toHaveText("LoRAs");
+        await mine.click();
+        await dialog.locator("input.query").fill(`${top} two`);
+        await card("two").locator("button", { hasText: /^Use$/ }).click();
+        await expect(dialog).toHaveCount(0);
+        await expect.poll(() => widgetValue(page, loader, "lora_name")).toBe(`${top}/two.safetensors`);
+      } finally {
+        fs.rmSync(loras(top), { recursive: true, force: true });
+      }
+    });
+
+    test("Civitai store: Updates lists newer versions, installs one next to the old file and offers to delete that", async ({ page, request }) => {
+      expect((await lookUp(request, "loras", "style/ink.safetensors")).ok()).toBe(true); // Its page names a newer version (v3).
+      const ink = (name) => basePath("models", "loras", "style", name);
+      try {
+        await openPanel(page);
+        await page.locator('.dfsb [data-kind="loras"]').click();
+        await page.locator(".dfsb .find").click();
+        const dialog = page.locator(".dfcv"), tab = dialog.locator('[data-section="updates"]'), status = dialog.locator(".status");
+        await expect(tab).toHaveText("Updates (1)");
+        await tab.click();
+        const row = dialog.locator('.update[data-file="style/ink.safetensors"]');
+        await expect(row).toContainText("→ v3");
+        await Promise.all([page.waitForRequest((sent) => sent.url().includes("/modelforge/civitai/updates") && sent.postDataJSON().again === true), dialog.locator("button.check").click()]);
+        await expect(status).toHaveText(/^Checked \d+ models? on Civitai\.$/);
+        await row.locator(".title").click(); // Its page, at the newer version.
+        await expect(dialog.locator(".install select option:checked")).toContainText("v3");
+        await dialog.locator("button.back").click();
+        await row.locator("button", { hasText: /^Update$/ }).click();
+        await expect(row.locator("button.delete-old")).toBeVisible(); // Offered, not done.
+        expect(fs.readFileSync(ink("ink_v3.safetensors"), "utf8")).toBe("ink lora v3");
+        expect(fs.existsSync(ink("ink.safetensors"))).toBe(true);
+        await expect(tab).toHaveText("Updates");
+        await answerQuestions(page);
+        await row.locator("button.delete-old").click();
+        await expect(status).toContainText("Deleted style/ink.safetensors.");
+        await expect(row).toHaveCount(0);
+        await status.locator("button.undo").click();
+        await expect(row).toBeVisible();
+        expect(fs.existsSync(ink("ink.safetensors"))).toBe(true);
+      } finally {
+        await request.delete("/modelforge/models/file?kind=loras&file=style%2Fink_v3.safetensors");
+      }
+    });
+
     test("Checkpoint Browser puts a checkpoint in Load Checkpoint", async ({ page }) => {
       const [loader] = await addNodes(page, [{ type: "CheckpointLoaderSimple" }]);
       expect(await menuItems(page, loader, "ModelForge.ModelBrowser")).toEqual(["Browse checkpoints"]);
@@ -562,7 +657,7 @@ for (const vue of [true, false]) {
       await page.locator(".dflb button.find").click();
       const dialog = page.locator(".dfcv");
       await dialog.locator('select[title="Base model"]').selectOption("");
-      await expect(dialog.locator("button.on")).toHaveText("Checkpoints");
+      await expect(dialog.locator("[data-kind].on")).toHaveText("Checkpoints");
       const popular = dialog.locator(".shelf", { hasText: "Popular this week" });
       await expect(popular.locator(".card")).toHaveCount(1); // Civitai's Checkpoints only: no LoRA.
       await dialog.locator("input[list]").fill(folder);
@@ -589,7 +684,7 @@ for (const vue of [true, false]) {
       await page.locator(".dflb .card", { hasText: "flux1-schnell" }).locator("button", { hasText: /^Use$/ }).click();
       await expect.poll(() => widgetValue(page, loader, "unet_name")).toMatch(/flux[\\/]flux1-schnell\.safetensors/);
       await page.locator(".dflb button.find").click();
-      await expect(page.locator(".dfcv button.on")).toHaveText("Diffusion models");
+      await expect(page.locator(".dfcv [data-kind].on")).toHaveText("Diffusion models");
       await expect(page.locator(".dfcv .hint")).toContainText("diffusion model alone"); // Civitai has them as Checkpoints.
       await page.keyboard.press("Escape");
       await page.keyboard.press("Escape");

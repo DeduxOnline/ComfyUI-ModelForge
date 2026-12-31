@@ -1,13 +1,13 @@
 import { app } from "../../scripts/app.js";
 import { linked } from "./apply_settings.js";
 import { watchDownloads } from "./civitai.js";
-import { addStyleOnce, background, element, openLink } from "./dom.js";
+import { addStyleOnce, background, element } from "./dom.js";
 import { blurSwitch } from "./media.js";
 import { closeMenu, showMenu, withMenu } from "./menu.js";
 import { openBrowser } from "./model_browser.js";
 import { openStore } from "./model_store.js";
-import { BROWSERS, ORDERS, SORTS, basesOf, fetchList, fileActions, foldersOf, inFolder, infoThen, lookUp, matchesSearch, onModelsChanged, pictureOf, setWidget, shortName,
-  sizeText, statusLine, targetsOf } from "./model_files.js";
+import { BROWSERS, ORDERS, SORTS, basesOf, changing, copyText, fetchList, fileActions, fileItems, followInGraph, foldersOf, hasUpdate, inFolder, matchesSearch, onModelsChanged,
+  pictureOf, setWidget, shortName, sizeText, statusLine, targetsOf } from "./model_files.js";
 import { dragSource, dropOnCanvas } from "./move_dialog.js";
 import { updatesRunning } from "./updates.js";
 import { recall, remember, scrollBack } from "./window_memory.js";
@@ -46,11 +46,6 @@ const filters = { search: "", folder: "", base: "", sort: "name", favorites: fal
 const visible = () => ui?.root.isConnected === true;
 const filesOf = (spec) => lists.get(spec.kind) ?? [];
 
-// One step for ComfyUI's Undo (Ctrl+Z): it looks at the graph after a click on the canvas, which a click in the sidebar or a drop is not.
-function changing(step) {
-  app.canvas.emitBeforeChange?.();
-  try { step(); } finally { app.canvas.emitAfterChange?.(); }
-}
 // The lists of a node that take a model of the kind; not one that gets its value from a link.
 const freeLists = (node, spec) => targetsOf(node, spec).filter(({ model }) => !linked(node, model.name)).map(({ model }) => ({ node, widget: model }));
 const nodeName = (node) => node.title || node.type;
@@ -107,49 +102,22 @@ function update(spec, entry) {
   lists.set(spec.kind, filesOf(spec).map((item) => (item.file === entry.file ? entry : item)));
   if (spec === current) draw();
 }
-// The nodes of the open graph that use a renamed file follow it to its new name.
-function follow(spec, from, to) {
-  const places = (app.canvas.graph?.nodes ?? []).flatMap((node) => targetsOf(node, spec).map(({ model }) => ({ node, model }))).filter(({ model }) => model.value === from);
-  if (places.length) changing(() => places.forEach(({ node, model }) => setWidget(node, model, to)));
-}
 const actions = new Map(); // kind -> its fileActions, which stay with their kind when another is shown.
 function actionsOf(spec) {
   if (!actions.has(spec.kind)) {
-    actions.set(spec.kind, fileActions(spec, { files: () => filesOf(spec), say: ui.say, update: (entry) => update(spec, entry), follow: (from, to) => follow(spec, from, to),
+    actions.set(spec.kind, fileActions(spec, { files: () => filesOf(spec), say: ui.say, update: (entry) => update(spec, entry), follow: (from, to) => followInGraph(spec, from, to),
       reload: async () => { await load(spec); background(app.refreshComboInNodes?.()); } }));
   }
   return actions.get(spec.kind);
 }
-async function askCivitai(spec, entry) {
-  ui.say(`Looking up ${shortName(entry.file)} (hashing a large file takes a few seconds)…`);
-  try {
-    const { entry: found, problem } = await lookUp(spec.kind, entry.file, entry.checked);
-    update(spec, found);
-    const known = found?.found ? "found on Civitai." : "not on Civitai.";
-    ui.say(`${shortName(entry.file)}: ${problem ?? known}`);
-  } catch (error) {
-    ui.say(`${shortName(entry.file)}: ${error.message}`);
-  }
-}
-function copy(text) {
-  background(navigator.clipboard?.writeText(text));
-  ui.say(`Copied ${text}.`);
-}
+const copy = (text) => copyText(text, ui.say);
 
-const hasUpdate = (entry, files) => !!entry.newer && !files.some((other) => other.version_id === entry.newer.id);
 const below = (box) => { const { left, bottom } = box.getBoundingClientRect(); return { clientX: left + 20, clientY: bottom }; };
 function cardItems(spec, entry, box) {
-  const { renameFile, moveFile, deleteFile, setFavorite, downloadNewer } = actionsOf(spec);
   const newer = spec.civitai !== false && hasUpdate(entry, filesOf(spec));
   return [
     ["Use in the selected node", () => useInSelected(spec, entry, below(box))],
-    ["🛈 Info", () => infoThen(spec.kind, entry.file, async () => update(spec, (await fetchList(spec.kind, entry.file))[0]))],
-    [entry.checked ? "↻ Look up on Civitai again" : "🔍 Look up on Civitai", () => askCivitai(spec, entry)],
-    ...(entry.url ? [["Civitai ↗", () => openLink(entry.url)]] : []),
-    [entry.favorite ? "☆ Remove the star" : "★ Add to favorites", () => setFavorite(entry, !entry.favorite)],
-    ["📋 Copy the file name", () => copy(entry.file)],
-    ...(newer ? [[`⬇ Download ${entry.newer.name} next to it`, () => downloadNewer(entry), "The newer version from Civitai, into the same folder; then the old one can go"]] : []),
-    "-", ["✎ Rename…", () => renameFile(entry)], ["⇄ Move…", () => moveFile(entry)], ["🗑 Delete", () => deleteFile(entry)],
+    ...fileItems(spec, entry, { actions: actionsOf(spec), say: ui.say, update: (changed) => update(spec, changed), newer }),
   ];
 }
 function card(spec, entry) {
