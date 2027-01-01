@@ -20,8 +20,12 @@ nodes and features, a patch for fixes. Each version is a [release on GitHub](htt
   delete (↶ Undo) in the ⋯ menu; a click opens the model's page. Its **Updates (n)** tab lists the models of every kind with a newer version on
   Civitai: **Update** installs it next to the old file, which stays until you delete it there. **↻ Check now** asks Civitai right away. Under each name: what
   is new, in the creator's words.
-- Model browsers: two versions of one Civitai model are shown like duplicates (⧉ on the cards, side by side with **⧉ Duplicates**), and 🆕 is only
-  on models whose newer version you don't have yet.
+- The **model browsers** have a new look, that of the store: favorites, folders and, under **Worth a look**, the updates, duplicates and files not looked
+  up yet at the left; calmer cards with **Use**, **Info** and **⋯** (also a right-click) for everything else; and a line on a card that says what
+  there is to do about it (a newer version, a duplicate, not looked up) and does it on a click. The trigger words, tags, downloads and creator are in
+  Model info; the search and the tag filter go by them as before.
+- Model browsers: two versions of one Civitai model are shown like duplicates, side by side under **Duplicates**, and **Updates** has only the
+  models whose newer version you don't have yet.
 - Newer versions of your models are looked for when you open ComfyUI (at most every 12 hours): the models already looked up are asked for on Civitai
   again, many in one request, 🆕 is current in the model browsers and Model info, and a message names the models that got one. A setting
   (*ModelForge → Browsers*) turns it off.

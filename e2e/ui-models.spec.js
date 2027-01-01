@@ -4,7 +4,7 @@
 const fs = require("fs");
 const { test, expect, basePath, writeFile, openComfy, drawn, addNodes, connect, widgetValue, menuItems, clickMenu, answerQuestions } = require("./helpers");
 const { DOWNLOADS, MODELS } = require("./fixtures");
-const { lookUp, cardTitles } = require("./ui-shared");
+const { lookUp, cardTitles, cardMenu } = require("./ui-shared");
 
 for (const vue of [true, false]) {
   test.describe(vue ? "Nodes 2.0" : "classic nodes", () => {
@@ -98,9 +98,8 @@ for (const vue of [true, false]) {
     test("LoRA Browser picks LoRAs and looks them up on Civitai", async ({ page }) => {
       const [loader] = await addNodes(page, [{ type: "LoraLoader" }]);
       await clickMenu(page, loader, "ModelForge.ModelBrowser", "LoRAs");
-      await expect(page.locator(".dflb h2")).toHaveText("LoRA Browser");
-      const flux = page.locator(".dflb .card", { hasText: "flux_film" });
-      await flux.locator("button", { hasText: /^(🔍|↻) Civitai$/ }).click();
+      await expect(page.locator(".dflb h2")).toHaveText("LoRAs");
+      await cardMenu(page, page.locator(".dflb .card", { hasText: "flux_film" }), /Look up on Civitai/);
       await expect(page.locator(".dflb .card", { hasText: "Film - v1" })).toContainText("Flux.1 D");
       await expect(page.locator(".dflb .card", { hasText: "detail" }).locator("button", { hasText: "In use" })).toBeDisabled(); // Load LoRA's first file.
       await expect(page.locator(".dflb .card", { hasText: "detail" }).locator("img")).toHaveJSProperty("naturalWidth", 8); // The preview next to the file.
@@ -110,14 +109,14 @@ for (const vue of [true, false]) {
       await page.keyboard.press("Escape");
     });
 
-    test("A card's ↻ Civitai asks Civitai again", async ({ page }) => {
+    test("A card's ↻ Look up on Civitai again asks Civitai again", async ({ page }) => {
       const [loader] = await addNodes(page, [{ type: "LoraLoader" }]);
       await clickMenu(page, loader, "ModelForge.ModelBrowser", "LoRAs");
-      const button = page.locator(".dflb .card", { hasText: "flux_film" }).locator("button.look-up");
-      await expect(button).toHaveText(/Civitai$/);
-      if ((await button.textContent()).startsWith("🔍")) await button.click(); // Not looked up yet on this server.
-      await expect(button).toHaveText("↻ Civitai");
-      const [request] = await Promise.all([page.waitForRequest((sent) => sent.url().includes("/modelforge/model-info?")), button.click()]);
+      const card = page.locator(".dflb .card", { hasText: "flux_film" }), fresh = card.locator(".note.fresh");
+      await expect(card).toBeVisible();
+      if (await fresh.count()) await fresh.click(); // Not looked up yet on this server.
+      await expect(fresh).toHaveCount(0);
+      const [request] = await Promise.all([page.waitForRequest((sent) => sent.url().includes("/modelforge/model-info?")), cardMenu(page, card, "↻ Look up on Civitai again")]);
       expect(request.url()).toContain("refresh=1");
       await page.keyboard.press("Escape");
     });
@@ -171,20 +170,20 @@ for (const vue of [true, false]) {
       try {
         const [loader] = await addNodes(page, [{ type: "LoraLoader" }]);
         await clickMenu(page, loader, "ModelForge.ModelBrowser", "LoRAs");
-        await page.locator(".dflb .card", { hasText: "one.safetensors" }).locator("button.move").click();
+        await cardMenu(page, page.locator(".dflb .card", { hasText: "one.safetensors" }), "⇄ Move…");
         const picker = page.locator(".dfmv");
         await expect(picker.locator(`.item[data-folder="${top}/a"]`)).toHaveClass(/here/); // Where it is now.
         await picker.locator(`.item[data-folder="${top}/b"]`).click();
         await expect(page.locator(".dflb .status")).toContainText(`Moved ${top}/a/one.safetensors to ${top}/b/one.safetensors`);
         expect(fs.existsSync(loras(top, "b", "one.safetensors")) && !fs.existsSync(loras(top, "a"))).toBe(true); // The empty folder went too.
-        await page.locator(".dflb .card", { hasText: "one.safetensors" }).locator("button.move").click();
+        await cardMenu(page, page.locator(".dflb .card", { hasText: "one.safetensors" }), "⇄ Move…");
         await picker.locator("input").fill(`${top}/new place`); // A new folder.
         await picker.locator("input").press("Enter");
         await expect(page.locator(".dflb .status")).toContainText(`to ${top}/new place/one.safetensors`);
         await page.locator(".dflb .card", { hasText: "two.safetensors" }).dragTo(page.locator(`.dflb .tree .row[data-path="${top}"]`));
         await expect(page.locator(".dflb .status")).toContainText(`Moved ${top}/b/two.safetensors to ${top}/two.safetensors`);
         expect(fs.existsSync(loras(top, "two.safetensors"))).toBe(true);
-        await page.locator(".dflb .card", { hasText: "two.safetensors" }).locator("button.move").click();
+        await cardMenu(page, page.locator(".dflb .card", { hasText: "two.safetensors" }), "⇄ Move…");
         await page.keyboard.press("Escape"); // Cancels the picker only.
         await expect(picker).toHaveCount(0);
         await expect(page.locator(".dflb")).toHaveCount(1);
@@ -194,11 +193,11 @@ for (const vue of [true, false]) {
       }
     });
 
-    test("LoRA Browser favorites: ☆ stars a LoRA, ★ Favorites shows only them, and they stay", async ({ page }) => {
+    test("LoRA Browser favorites: ☆ stars a LoRA, Favorites shows only them, and they stay", async ({ page }) => {
       const [loader] = await addNodes(page, [{ type: "LoraLoader" }]);
       await clickMenu(page, loader, "ModelForge.ModelBrowser", "LoRAs");
       const ink = page.locator(".dflb .card", { hasText: "ink.safetensors" });
-      await expect(page.locator(`.dflb .tree .row.favs`)).toContainText("★ Favorites0");
+      await expect(page.locator(`.dflb .tree .row.favs`)).toContainText("Favorites0");
       await ink.locator(".fav").click();
       await expect(ink.locator(".fav")).toHaveText("★");
       await page.locator(".dflb .tree .row.favs").click();
@@ -206,9 +205,9 @@ for (const vue of [true, false]) {
       await expect(page.locator(".dflb .card")).toContainText("ink.safetensors");
       await page.keyboard.press("Escape");
       await clickMenu(page, loader, "ModelForge.ModelBrowser", "LoRAs"); // Kept on the server.
-      await expect(page.locator(".dflb .tree .row.favs")).toContainText("★ Favorites1");
+      await expect(page.locator(".dflb .tree .row.favs")).toContainText("Favorites1");
       await page.locator(".dflb .card", { hasText: "ink.safetensors" }).locator(".fav").click();
-      await expect(page.locator(".dflb .tree .row.favs")).toContainText("★ Favorites0");
+      await expect(page.locator(".dflb .tree .row.favs")).toContainText("Favorites0");
       await page.keyboard.press("Escape");
     });
 
@@ -222,15 +221,15 @@ for (const vue of [true, false]) {
         const bar = page.locator(".dflb .batch");
         await expect(bar).toBeHidden();
         await card("batchy_a").locator(".title").click({ modifiers: ["ControlOrMeta"] });
-        await expect(bar.locator(".count")).toHaveText("1 LoRA picked");
+        await expect(bar.locator(".count")).toContainText("1 LoRA picked");
         await card("batchy_c").locator(".title").click({ modifiers: ["Shift"] }); // A range: a, b and c.
-        await expect(bar.locator(".count")).toHaveText("3 LoRAs picked");
+        await expect(bar.locator(".count")).toContainText("3 LoRAs picked");
         await expect(page.locator(".dflb .card.picked")).toHaveCount(3);
         await card("batchy_b").locator(".title").click(); // A plain click (not in Select mode) picks nothing.
-        await expect(bar.locator(".count")).toHaveText("3 LoRAs picked");
+        await expect(bar.locator(".count")).toContainText("3 LoRAs picked");
         await bar.locator(".batch-star").click();
         await expect(page.locator(".dflb .status")).toContainText("Starred 3 LoRAs.");
-        await expect(page.locator(".dflb .tree .row.favs")).toContainText("★ Favorites3");
+        await expect(page.locator(".dflb .tree .row.favs")).toContainText("Favorites3");
         await bar.locator(".batch-move").click();
         await page.locator(".dfmv input").fill(`${top}/moved`);
         await page.locator(".dfmv input").press("Enter");
@@ -248,14 +247,14 @@ for (const vue of [true, false]) {
         await page.locator(".dflb button.select-mode").click(); // Select mode: plain clicks pick.
         await card("batchy_a").locator(".title").click();
         await card("batchy_b").locator(".title").click();
-        await expect(bar.locator(".count")).toHaveText("2 LoRAs picked");
+        await expect(bar.locator(".count")).toContainText("2 LoRAs picked");
         await page.keyboard.press("Escape"); // The first Escape lets go of the picks, the browser stays.
         await expect(bar).toBeHidden();
         await expect(page.locator(".dflb")).toHaveCount(1);
         await page.locator(".dflb .top input").first().fill("batchy");
         await card("batchy_a").locator(".title").click();
         await bar.locator(".pick-all").click(); // Every card shown by the search.
-        await expect(bar.locator(".count")).toHaveText("3 LoRAs picked");
+        await expect(bar.locator(".count")).toContainText("3 LoRAs picked");
         await answerQuestions(page, undefined, 1);
         await bar.locator(".batch-delete").click();
         await expect(page.locator(".dflb .status")).toContainText("Deleted 3 LoRAs.");
@@ -266,7 +265,7 @@ for (const vue of [true, false]) {
       }
     });
 
-    test("LoRA Browser: a card's right-click menu, ⧉ duplicates by hash, ⇆ compare two, the keyboard", async ({ page, request }) => {
+    test("LoRA Browser: a card's right-click menu, duplicates by hash, compare two, the keyboard, a file not looked up yet", async ({ page, request }) => {
       const top = `dup_${vue ? "vue" : "classic"}`, loras = (...parts) => basePath("models", "loras", ...parts);
       for (const [name, text] of [["a", `same ${top}`], ["b", `same ${top}`], ["c", `other ${top}`]]) writeFile(`models/loras/${top}/${name}.safetensors`, text);
       try {
@@ -274,13 +273,16 @@ for (const vue of [true, false]) {
         const [loader] = await addNodes(page, [{ type: "LoraLoader" }]);
         await answerQuestions(page, ({ prompt }) => (prompt ? `${top}/c2` : true));
         await clickMenu(page, loader, "ModelForge.ModelBrowser", "LoRAs");
-        const browser = page.locator(".dflb"), card = (name) => browser.locator(".card").filter({ has: page.locator(".muted", { hasText: `${top}/${name}.safetensors ·` }) }), status = browser.locator(".status");
+        const browser = page.locator(".dflb"), card = (name) => browser.locator(".card").filter({ has: page.locator(".file", { hasText: `${top}/${name}.safetensors` }) }), status = browser.locator(".status");
         await browser.locator(".top input").first().fill(top);
-        await expect(card("a").locator(".dupe")).toHaveText(`⧉ The same file as ${top}/b.safetensors`);
-        await browser.locator("button.only-dupes").click(); // ⧉ Duplicates: only the copies.
+        await expect(card("a").locator(".note.dupe")).toHaveText("Same file as b");
+        await browser.locator(".tree .only-dupes").click(); // Duplicates: only the copies.
         await expect(browser.locator(".card")).toHaveCount(2);
         await expect(card("c")).toHaveCount(0);
-        await browser.locator("button.only-dupes").click();
+        await card("a").locator(".note.dupe").click(); // Its line compares the two.
+        await expect(page.locator(".dfcmp .same")).toContainText("The same file");
+        await page.keyboard.press("Escape");
+        await browser.locator('.tree .row[data-path=""]').click();
         await card("a").click({ button: "right" }); // The card's menu: compare with its copy.
         await page.locator(".df-menu button", { hasText: "⧉ Compare with its copy" }).click();
         const compared = page.locator(".dfcmp");
@@ -289,7 +291,7 @@ for (const vue of [true, false]) {
         await page.keyboard.press("Escape"); // Closes the comparison only.
         await expect(compared).toHaveCount(0);
         await expect(browser).toHaveCount(1);
-        await card("a").locator(".title").click({ modifiers: ["ControlOrMeta"] }); // Two picked: ⇆ Compare in the bar.
+        await card("a").locator(".title").click({ modifiers: ["ControlOrMeta"] }); // Two picked: Compare in the bar.
         await card("c").locator(".title").click({ modifiers: ["ControlOrMeta"] });
         await browser.locator(".batch button.batch-compare").click();
         await expect(compared.locator("tr.diff th")).toHaveText(["File", "Civitai"]);
@@ -321,13 +323,19 @@ for (const vue of [true, false]) {
         await expect(status).toContainText("Brought back 1 LoRA.");
         await expect(status.locator("button.undo")).toHaveCount(0);
         expect(fs.existsSync(loras(top, "c2.safetensors"))).toBe(true);
+        await browser.locator(".tree .only-fresh").click(); // Not looked up: its line asks Civitai.
+        await expect(browser.locator(".card")).toHaveCount(1);
+        await card("c2").locator(".note.fresh").click();
+        await expect(status).toContainText("c2: not on Civitai.");
+        await browser.locator('.tree .row[data-path=""]').click();
+        await expect(card("c2").locator(".facts")).toContainText("Not on Civitai");
         await page.keyboard.press("Escape");
       } finally {
         fs.rmSync(loras(top), { recursive: true, force: true });
       }
     });
 
-    test("LoRA Browser: 🆕 updates and the new version downloaded next to the old one, largest first and folder sizes, ⌨ the keys", async ({ page, request }) => {
+    test("LoRA Browser: updates and the new version downloaded next to the old one, largest first and folder sizes, ⌨ the keys", async ({ page, request }) => {
       const top = `big_${vue ? "vue" : "classic"}`, loras = (...parts) => basePath("models", "loras", ...parts);
       writeFile(`models/loras/${top}/large.safetensors`, "x".repeat(3 * 1024 * 1024));
       writeFile(`models/loras/${top}/small.safetensors`, "x");
@@ -336,26 +344,27 @@ for (const vue of [true, false]) {
         const [loader] = await addNodes(page, [{ type: "LoraLoader" }]);
         await clickMenu(page, loader, "ModelForge.ModelBrowser", "LoRAs");
         const browser = page.locator(".dflb"), status = browser.locator(".status");
-        await expect(browser.locator("button.only-updates")).toHaveText("🆕 Updates (1)");
-        await browser.locator("button.only-updates").click(); // Only the ones with a newer version.
+        await expect(browser.locator(".tree .only-updates")).toHaveText("Updates1");
+        await browser.locator(".tree .only-updates").click(); // Only the ones with a newer version.
         expect(await cardTitles(page)).toEqual(["Ink - v2 [Illustrious]"]);
         await browser.locator(".card", { hasText: "Ink - v2" }).click({ button: "right" });
         await page.locator(".df-menu button", { hasText: "⬇ Download v3 next to it" }).click();
         await expect(status).toContainText("Downloaded style/ink_v3.safetensors next to style/ink.safetensors.");
         await expect(status.locator("button.more-action")).toHaveText("🗑 Delete the old ink"); // Offered, not done.
         expect(fs.readFileSync(loras("style", "ink_v3.safetensors"), "utf8")).toBe("ink lora v3");
-        // Both versions here: no 🆕 any more, they are shown like duplicates, the newer one first.
-        await expect(browser.locator("button.only-updates")).toBeHidden();
-        await expect(browser.locator(".card", { hasText: "Ink - v2" }).locator(".dupe")).toHaveText(/^⧉ An older version of style[\\/]ink_v3\.safetensors$/);
-        await expect(browser.locator(".card", { hasText: "Ink - v2" }).locator(".stats a.newer")).toHaveCount(0);
-        await browser.locator("button.only-dupes").click();
+        // Both versions here: no update any more, they are shown like duplicates, the newer one first.
+        await expect(browser.locator(".tree .only-updates")).toHaveCount(0);
+        await expect(browser.locator(".card", { hasText: "Ink - v2" }).locator(".note.dupe")).toHaveText("Older than ink_v3");
+        await expect(browser.locator(".card", { hasText: "Ink - v2" }).locator(".note.newer")).toHaveCount(0);
+        await browser.locator(".tree .only-dupes").click();
         expect(await cardTitles(page)).toEqual(["Ink - v3 [Illustrious]", "Ink - v2 [Illustrious]"]);
-        await browser.locator("button.only-dupes").click();
+        await browser.locator('.tree .row[data-path=""]').click();
         // Largest first, and how much each folder takes.
         await browser.locator(".top input").first().fill(top);
         await browser.locator(".top select").last().selectOption("size");
         await expect(browser.locator(".card .title")).toHaveText(["large", "small"]);
-        await expect(browser.locator(`.tree .row[data-path="${top}"] .size`)).toHaveText("3.0 MB");
+        await browser.locator(`.tree .row[data-path="${top}"]`).click();
+        await expect(browser.locator(".total")).toHaveText("2 · 3.0 MB");
         // ⌨: ? (or the button) shows the keys; Escape closes only them.
         await browser.locator("h2").click();
         await page.keyboard.press("?");
@@ -388,7 +397,7 @@ for (const vue of [true, false]) {
         await openComfy(page, { vue });
         const [loader] = await addNodes(page, [{ type: "LoraLoader" }]);
         await clickMenu(page, loader, "ModelForge.ModelBrowser", "LoRAs");
-        await expect(page.locator(".dflb .card", { hasText: "Ink - v2" }).locator(".stats a.newer")).toHaveText("🆕 v3");
+        await expect(page.locator(".dflb .card", { hasText: "Ink - v2" }).locator(".note.newer")).toHaveText("v3 is out");
         await page.keyboard.press("Escape");
       } finally {
         fs.writeFileSync(file, saved);
@@ -495,18 +504,18 @@ for (const vue of [true, false]) {
       await expect.poll(() => page.evaluate((id) => window.app.graph.getNodeById(id).widgets.find((widget) => widget.name === "lora_name").options.values.join("|"), loader))
         .toContain("neon_glow_v1.safetensors"); // Load LoRA's list has it without a restart.
       await answerQuestions(page, ({ prompt }) => (prompt ? `${folder}_moved/neon` : true));
-      await card.locator("button.rename").click();
+      await cardMenu(page, card, "✎ Rename…");
       await expect(page.locator(".dflb .status")).toContainText(`to ${folder}_moved/neon.safetensors`);
       expect(fs.existsSync(loras(folder))).toBe(false);
       expect(fs.readdirSync(loras(`${folder}_moved`)).sort()).toEqual(["neon.preview.png", "neon.safetensors"]);
       await expect(page.locator(".dflb .card", { hasText: "Neon - v1" })).toContainText(`${folder}_moved/neon.safetensors`); // Its Civitai data moved too.
-      await page.locator(".dflb .card", { hasText: "Neon - v1" }).locator("button.delete").click();
+      await cardMenu(page, page.locator(".dflb .card", { hasText: "Neon - v1" }), "🗑 Delete");
       await expect(page.locator(".dflb .status")).toContainText(`Deleted ${folder}_moved/neon.safetensors`);
       await page.locator(".dflb .status button.undo").click(); // ↶ Undo: back, with its preview and Civitai data.
       await expect(page.locator(".dflb .status")).toContainText("Brought back 1 LoRA.");
       expect(fs.readdirSync(loras(`${folder}_moved`)).sort()).toEqual(["neon.preview.png", "neon.safetensors"]);
       await expect(page.locator(".dflb .card", { hasText: "Neon - v1" })).toBeVisible();
-      await page.locator(".dflb .card", { hasText: "Neon - v1" }).locator("button.delete").click();
+      await cardMenu(page, page.locator(".dflb .card", { hasText: "Neon - v1" }), "🗑 Delete");
       await expect(page.locator(".dflb .status")).toContainText(`Deleted ${folder}_moved/neon.safetensors`);
       await expect(page.locator(".dflb .card", { hasText: "Neon" })).toHaveCount(0);
       expect(fs.existsSync(loras(`${folder}_moved`))).toBe(false);
@@ -706,7 +715,7 @@ for (const vue of [true, false]) {
       await card.locator("button", { hasText: /^Use$/ }).click();
       await expect.poll(() => widgetValue(page, loader, "ckpt_name")).toMatch(new RegExp(`${folder}[\\\\/]studio_xl\\.safetensors`));
       await answerQuestions(page);
-      await card.locator("button.delete").click();
+      await cardMenu(page, card, "🗑 Delete");
       await expect(page.locator(".dflb .status")).toContainText(`Deleted ${folder}/studio_xl.safetensors`);
       expect(fs.existsSync(checkpoints(folder))).toBe(false);
       await page.keyboard.press("Escape");
@@ -717,7 +726,7 @@ for (const vue of [true, false]) {
       expect(await menuItems(page, loader, "ModelForge.ModelBrowser")).toEqual(["Browse diffusion models"]);
       expect(await menuItems(page, both, "ModelForge.ModelBrowser")).toEqual(["Browse text encoders (clip_name1)", "Browse text encoders (clip_name2)"]);
       await clickMenu(page, loader, "ModelForge.ModelBrowser", "diffusion models");
-      await expect(page.locator(".dflb h2")).toHaveText("Diffusion Model Browser");
+      await expect(page.locator(".dflb h2")).toHaveText("Diffusion models");
       await page.locator(".dflb .card", { hasText: "flux1-schnell" }).locator("button", { hasText: /^Use$/ }).click();
       await expect.poll(() => widgetValue(page, loader, "unet_name")).toMatch(/flux[\\/]flux1-schnell\.safetensors/);
       await page.locator(".dflb button.find").click();
@@ -743,7 +752,7 @@ for (const vue of [true, false]) {
       expect(await menuItems(page, vae, "ModelForge.ModelBrowser")).toEqual(["Browse VAEs"]);
       // Text encoders: Use puts one in the widget it was opened for; Civitai has none, so no Find.
       await clickMenu(page, both, "ModelForge.ModelBrowser", "text encoders (clip_name2)");
-      await expect(page.locator(".dflb h2")).toHaveText("Text Encoder Browser");
+      await expect(page.locator(".dflb h2")).toHaveText("Text encoders");
       await expect(page.locator(".dflb button.find")).toHaveCount(0);
       await page.locator(".dflb .card", { hasText: "t5xxl_fp16" }).locator("button", { hasText: /^Use$/ }).click();
       await expect.poll(() => widgetValue(page, both, "clip_name2")).toBe("t5xxl_fp16.safetensors");
@@ -751,23 +760,26 @@ for (const vue of [true, false]) {
       await page.keyboard.press("Escape");
     });
 
-    test("LoRA Browser: Civitai tags, counts, creator and a newer version on the cards; filter by tag, sort by downloads; versions in Model info", async ({ page, request }) => {
+    test("LoRA Browser: likes and a newer version on the cards; filter by tag, sort by downloads; versions in Model info", async ({ page, request }) => {
       for (const file of ["style/ink.safetensors", "style/pony_glow.safetensors", "style/flux_film.safetensors"]) await lookUp(request, "loras", file);
       const [loader] = await addNodes(page, [{ type: "LoraLoader" }]);
       await clickMenu(page, loader, "ModelForge.ModelBrowser", "LoRAs");
       const ink = page.locator(".dflb .card", { hasText: "Ink - v2" });
-      await expect(ink.locator(".ctags span")).toHaveText(["anime", "ink", "lineart"]);
-      await expect(ink.locator(".stats .stat")).toHaveText(["👍 2.8K", "⬇ 71.1K", "⚡ 920"]); // No comments: not shown.
-      await expect(ink.locator(".stats a.newer")).toHaveText("🆕 v3");
-      expect(await ink.locator(".stats a.newer").getAttribute("href")).toContain("modelVersionId=199");
-      await expect(ink).toContainText("by inkmaker · updated");
+      await expect(ink.locator(".facts")).toContainText("2.8K likes");
+      await expect(ink.locator(".note.newer")).toHaveText("v3 is out");
+      await ink.locator(".note.newer").click(); // It asks: the download, or the version's page.
+      await expect(page.locator(".df-menu button")).toHaveText(["⬇ Download v3 next to it", "See v3 on Civitai ↗"]);
+      const opened = page.context().waitForEvent("page");
+      await page.locator(".df-menu button", { hasText: "See v3" }).click();
+      const civitai = await opened;
+      await expect(civitai).toHaveURL(/modelVersionId=199/);
+      await civitai.close();
       const glow = page.locator(".dflb .card", { hasText: "Glow - v1" });
-      await expect(glow.locator(".stats .stat")).toHaveText(["👍 40", "⬇ 900", "💬 3"]);
-      await expect(glow.locator(".stats a.newer")).toHaveCount(0); // Its only version.
-      await expect(page.locator(".dflb .card", { hasText: "Film - v1" }).locator(".ctags, .stats")).toHaveCount(0); // No page on Civitai.
-      // A tag: from the card or the list; the search finds tags and creators too.
-      await glow.locator(".ctags span", { hasText: "pony" }).click();
-      await expect(page.locator(".dflb .tag-filter")).toHaveValue("pony");
+      await expect(glow.locator(".facts")).toContainText("40 likes");
+      await expect(glow.locator(".note.newer")).toHaveCount(0); // Its only version.
+      await expect(page.locator(".dflb .card", { hasText: "Film - v1" }).locator(".facts")).not.toContainText("likes"); // No page on Civitai.
+      // A tag, from the list; the search finds tags and creators too.
+      await page.locator(".dflb .tag-filter").selectOption("pony");
       expect(await cardTitles(page)).toEqual(["Glow - v1 [Pony]"]);
       await page.locator(".dflb .tag-filter").selectOption("");
       await page.locator(".dflb .top input:not([type])").fill("inkmaker");
@@ -917,8 +929,8 @@ for (const vue of [true, false]) {
       await expect.poll(() => widgetValue(page, clip, "clip_name2")).toBe("t5xxl_fp16.safetensors");
       // ⤢: the whole browser, for the selected node.
       await page.locator(".dfsb .expand").click();
-      await expect(page.locator(".dflb h2")).toHaveText("Text Encoder Browser");
-      await expect(page.locator(".dflb .card button.go")).toHaveCount(2);
+      await expect(page.locator(".dflb h2")).toHaveText("Text encoders");
+      await expect(page.locator(".dflb .card button.use")).toHaveCount(2);
       await page.keyboard.press("Escape");
       // Closed and opened again: where it was.
       await page.getByRole("button", { name: /^ModelForge: your model files/ }).first().click();
@@ -986,7 +998,7 @@ for (const vue of [true, false]) {
       const inBrowser = await cardWidth(".dflb .card");
       await browser.fill("200");
       await expect.poll(() => cardWidth(".dflb .card")).toBeGreaterThan(inBrowser * 1.4);
-      await page.locator(".dflb button", { hasText: "Close" }).click();
+      await page.locator(".dflb button.close").click();
       await page.locator(".dfsb .find").click();
       await expect(store).toHaveValue("100"); // The browser's size isn't the store's.
       await page.locator('.dfcv [data-section="mine"]').click();

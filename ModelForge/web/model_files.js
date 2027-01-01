@@ -132,7 +132,7 @@ export async function copyText(text, say) {
     say(`Copied ${text}.`);
   } catch { say("The browser did not allow copying."); }
 }
-async function askCivitai(spec, entry, { say, update }) {
+export async function askCivitai(spec, entry, { say, update }) {
   say(`Looking up ${shortName(entry.file)} (hashing a large file takes a few seconds)…`);
   try {
     const { entry: found, problem } = await lookUp(spec.kind, entry.file, entry.checked);
@@ -143,8 +143,9 @@ async function askCivitai(spec, entry, { say, update }) {
     say(`${shortName(entry.file)}: ${error.message}`);
   }
 }
-// The menu of a file, for the sidebar panel and the store. actions: the kind's fileActions; newer: offer the newer version's download too.
-export function fileItems(spec, entry, { actions, say, update, newer = false }) {
+// The menu of a file, for the model browsers, the sidebar panel and the store. actions: the kind's fileActions; newer: offer the newer version's
+// download too; extra: a window's own items.
+export function fileItems(spec, entry, { actions, say, update, newer = false, extra = [] }) {
   const { renameFile, moveFile, deleteFile, setFavorite, downloadNewer } = actions;
   return [
     ["🛈 Info", () => infoThen(spec.kind, entry.file, async () => update((await fetchList(spec.kind, entry.file))[0]))],
@@ -153,7 +154,7 @@ export function fileItems(spec, entry, { actions, say, update, newer = false }) 
     [entry.favorite ? "☆ Remove the star" : "★ Add to favorites", () => setFavorite(entry, !entry.favorite)],
     ["📋 Copy the file name", () => copyText(entry.file, say)],
     ...(newer ? [[`⬇ Download ${entry.newer.name} next to it`, () => downloadNewer(entry), "The newer version from Civitai, into the same folder; then the old one can go"]] : []),
-    "-", ["✎ Rename…", () => renameFile(entry)], ["⇄ Move…", () => moveFile(entry)], ["🗑 Delete", () => deleteFile(entry)],
+    ...extra, "-", ["✎ Rename…", () => renameFile(entry)], ["⇄ Move…", () => moveFile(entry)], ["🗑 Delete", () => deleteFile(entry)],
   ];
 }
 
