@@ -152,13 +152,13 @@ The browsers are offered for every node whose list holds model files, whatever t
 
 ### Sidebar panel
 
-The **ModelForge** tab in ComfyUI's sidebar shows your models beside the canvas, without a node to start from: LoRAs, checkpoints, diffusion models, text encoders or VAEs, as small cards with a picture, the name, the base model and the first trigger words (a click on one copies it).
+The **ModelForge** tab in ComfyUI's sidebar shows your models beside the canvas, without a node to start from: LoRAs, checkpoints, diffusion models, text encoders or VAEs, as small cards with a picture, the name, the base model and the first trigger words (a click on one copies it). A line on a card says what there is to do about the file, as in the [model browsers](#model-browsers), and does it on a click: **v3 is out**, **Same file as …**, **Older than …**, **Not looked up yet**.
 
 - **Click a card** to put the model in the selected node. A node with several lists of the kind (DualCLIPLoader), or several selected nodes, ask which one. With no such node selected nothing changes, and the panel says so.
 - **Drag a card onto the canvas**: on a loader, the model goes into it; on an empty place, a new loader with the model is added there (Load LoRA, Load Checkpoint, Load Diffusion Model, Load CLIP or Load VAE). ComfyUI's Undo (Ctrl+Z) takes either back.
-- **Search** (file, name, trigger words, tags or creator), a folder and a base model filter, sorting, **★** for your favorites and **🆕** for the models with a newer version on Civitai.
-- **Right-click a card** for Model info, a Civitai lookup, the star, the file name, the newer version's download, **✎ Rename**, **⇄ Move** and **🗑 Delete**, with the same **↶ Undo** as in the [model browsers](#managing-model-files-find-on-civitai-rename-delete). Loaders in the open workflow (inside subgraphs too) that use a renamed or moved model follow it to its new name.
-- **＋** opens the [Civitai store](#managing-model-files-find-on-civitai-rename-delete), to find and install models, **↻** reads the folders again, and **⤢** opens the whole [model browser](#model-browsers), for many files at once, comparing, duplicates and **Look up all**.
+- **Search** (file, name, trigger words, tags or creator), a folder and a base model filter, sorting, **Favorites**, and **Updates** for the models with a newer version on Civitai.
+- **⋯** on a card (or a right-click) for Model info, a Civitai lookup, the star, the file name, the newer version's download, **✎ Rename**, **⇄ Move** and **🗑 Delete**, with the same **↶ Undo** as in the [model browsers](#managing-model-files-find-on-civitai-rename-delete). Loaders in the open workflow (inside subgraphs too) that use a renamed or moved model follow it to its new name.
+- **＋ Find** opens the [Civitai store](#managing-model-files-find-on-civitai-rename-delete), to find and install models, **↻** reads the folders again, and **Browser** opens the whole [model browser](#model-browsers), for many files at once, comparing, duplicates and **Look up all**.
 - **The slider** above the cards makes them larger or smaller; a double-click on it brings the usual size back.
 
 The panel opens with the kind, search, order, card size and place you left it at.

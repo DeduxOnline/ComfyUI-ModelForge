@@ -2,13 +2,14 @@ import { app } from "../../scripts/app.js";
 import { sizeSlider } from "./card_size.js";
 import { watchDownloads } from "./civitai.js";
 import { openStore } from "./model_store.js";
-import { BROWSERS, ORDERS, SORTS, askCivitai, basesOf, deleteNote, fetchList, fileActions, fileItems, folderOf, foldersOf, inFolder, infoThen, lookUp, matchesSearch, modelsChanged, onModelsChanged,
+import { BROWSERS, ORDERS, SORTS, basesOf, deleteNote, fetchList, fileActions, fileItems, folderOf, foldersOf, inFolder, infoThen, lookUp, matchesSearch, modelsChanged, onModelsChanged,
   pathParts, pictureOf, setWidget, shortName, sizeText, statusLine, targetOf, targetsOf } from "./model_files.js";
+import { compareModels, notesOf, twinsOf } from "./model_notes.js";
 import { request } from "./comfy.js";
 import { dragSource, dropTarget, pickFolder } from "./move_dialog.js";
-import { addStyleOnce, askConfirm, asking, background, element, openLink } from "./dom.js";
+import { addStyleOnce, askConfirm, asking, background, element } from "./dom.js";
 import { blurSwitch } from "./media.js";
-import { compact, dateText } from "./civitai_meta.js";
+import { compact } from "./civitai_meta.js";
 import { keepSize, recall, remember, scrollBack } from "./window_memory.js";
 import { updatesRunning } from "./updates.js";
 import { closeMenu, keysButton, keysOnQuestion, menuAt, menuOpen, slashToSearch, typingIn, withMenu } from "./menu.js";
@@ -21,8 +22,8 @@ import { closeMenu, keysButton, keysOnQuestion, menuAt, menuOpen, slashToSearch,
 // Several at once: Ctrl+click picks cards (Shift+click a range, or Select to pick with plain clicks), and the bar above the cards stars, moves
 // or deletes all of them; a card dragged onto a folder moves there, a picked one with every picked one.
 const STYLE = `
-.dflb-back,.dfcmp-back{position:fixed;inset:0;background:rgb(0 0 0/.6);z-index:10000;display:flex;align-items:center;justify-content:center}.dfcmp-back{z-index:10003}
-.dflb,.dfcmp{--dflb-fg:var(--fg-color,#fff);--dflb-muted:color-mix(in srgb,var(--descrip-text,#999) 80%,var(--dflb-fg));--dflb-line:var(--border-color,#4e4e4e);--dflb-field:var(--comfy-input-bg,#222);--dflb-go:var(--primary-background,#0b8ce9);
+.dflb-back{position:fixed;inset:0;background:rgb(0 0 0/.6);z-index:10000;display:flex;align-items:center;justify-content:center}
+.dflb{--dflb-fg:var(--fg-color,#fff);--dflb-muted:color-mix(in srgb,var(--descrip-text,#999) 80%,var(--dflb-fg));--dflb-line:var(--border-color,#4e4e4e);--dflb-field:var(--comfy-input-bg,#222);--dflb-go:var(--primary-background,#0b8ce9);
   --dflb-full:color-mix(in srgb,var(--dflb-go) 78%,#000);--dflb-on:color-mix(in srgb,var(--dflb-go) 35%,var(--dflb-field));--dflb-link:color-mix(in srgb,var(--dflb-go) 55%,var(--dflb-fg));--dflb-card:color-mix(in srgb,var(--comfy-menu-bg,#353535) 70%,var(--dflb-field));--dflb-twin:color-mix(in srgb,#e0a020 65%,var(--dflb-fg));
   background:var(--comfy-menu-bg,#353535);color:var(--dflb-fg);border:1px solid var(--dflb-line);border-radius:10px;font:14px/1.45 var(--font-inter,Inter,sans-serif);box-shadow:0 10px 40px rgb(0 0 0/.6);box-sizing:border-box}
 .dflb{width:min(1400px,96vw);height:min(920px,94vh);display:flex;flex-direction:column;overflow:hidden;container-type:inline-size}
@@ -43,7 +44,7 @@ const STYLE = `
 .dflb .grid{flex:1;min-height:0;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(200px*var(--df-cards),100%),1fr));gap:14px;align-content:start;grid-auto-rows:max-content;padding:2px 4px 20px 2px}
 .dflb .card{background:var(--dflb-card);border:1px solid var(--dflb-line);border-radius:10px;overflow:hidden;display:flex;flex-direction:column;min-width:0}.dflb .card.sel{border-color:var(--dflb-go)}.dflb .card.picked{border-color:var(--dflb-go);box-shadow:0 0 0 1px var(--dflb-go)}
 .dflb .pic{aspect-ratio:1/1.12;background:var(--dflb-field);display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative}.dflb .pic :is(img,video){width:100%;height:100%;object-fit:cover;object-position:50% 20%;display:block}.dflb .pic .none{font-size:40px;opacity:.35}.dflb .blur{filter:blur(22px);cursor:pointer}
-:is(.dflb,.dfcmp) .base{position:absolute;left:8px;top:8px;background:color-mix(in srgb,var(--comfy-menu-bg,#353535) 85%,transparent);border-radius:4px;padding:1px 6px;font-size:12px;font-weight:600}
+.dflb .base{position:absolute;left:8px;top:8px;background:color-mix(in srgb,var(--comfy-menu-bg,#353535) 85%,transparent);border-radius:4px;padding:1px 6px;font-size:12px;font-weight:600}
 .dflb .pic .fav{position:absolute;right:8px;top:8px;line-height:1;padding:0;width:34px;font-size:16px;background:color-mix(in srgb,var(--comfy-menu-bg,#353535) 85%,transparent)}.dflb .pic .fav.on{color:gold;background:rgb(0 0 0/.7)}
 .dflb.selecting .card{cursor:pointer}.dflb.selecting .pic::after,.dflb .card.picked .pic::after{content:"";position:absolute;left:10px;bottom:10px;width:24px;height:24px;border:2px solid #fff;border-radius:6px;background:rgb(0 0 0/.55);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700}
 .dflb .card.picked .pic::after{content:"✓";background:var(--dflb-full)}
@@ -51,21 +52,8 @@ const STYLE = `
 .dflb .body :is(.file,.own,button.note){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dflb button.note{background:none;border:0;padding:0;min-height:24px;font-size:13px;text-align:left;color:var(--dflb-muted)}.dflb button.note.newer{color:var(--dflb-link)}.dflb button.note.dupe{color:var(--dflb-twin)}.dflb button.note:hover{text-decoration:underline}
 .dflb .buttons{display:flex;gap:8px;margin-top:auto;padding-top:6px}.dflb .buttons button{flex:1;min-width:0;padding:5px 6px}.dflb .buttons button.more{flex:0 0 36px;padding:0}
 @container (max-width:680px){.dflb .main{flex-direction:column;gap:12px}.dflb .side{width:auto;max-height:32%}}
-.dfcmp{width:min(1000px,95vw);max-height:90vh;overflow:auto;padding:16px 24px 24px}.dfcmp h2{margin:0 0 12px;font-size:18px;display:flex;justify-content:space-between;align-items:center}.dfcmp table{width:100%;border-collapse:collapse;table-layout:fixed}
-.dfcmp button{background:var(--dflb-field);color:inherit;border:1px solid var(--dflb-line);border-radius:6px;padding:5px 14px;min-height:34px;cursor:pointer;font:inherit}.dfcmp button:hover{border-color:var(--dflb-fg)}.dfcmp .fav{display:none}
-.dfcmp th{width:130px;text-align:left;color:var(--dflb-muted);font-weight:500;vertical-align:top;padding:7px 8px 7px 0}.dfcmp td{vertical-align:top;padding:7px 10px;overflow-wrap:anywhere}.dfcmp tr{border-top:1px solid var(--dflb-line)}.dfcmp tr:first-child{border:0}.dfcmp tr.diff td{background:var(--dflb-on)}
-.dfcmp .pic{position:relative;height:200px}.dfcmp .pic :is(img,video){max-height:200px;max-width:100%;border-radius:6px}.dfcmp .blur{filter:blur(22px);cursor:pointer}.dfcmp .same{color:var(--dflb-twin);margin-bottom:10px}
 `;
 const addStyle = () => addStyleOnce("dflb-style", STYLE);
-// What a card says of the other versions of its model that are here: that it is older than one, when a newer is, else newer (or, when its date or
-// theirs isn't known, just another version), and the one to compare it with.
-function versionNote(entry, others) {
-  const note = (text, list) => ({ text: `${text} ${list.map((other) => shortName(other.file)).join(", ")}`, other: list[0] });
-  const dated = entry.published ? others.filter((other) => other.published) : [];
-  const newer = dated.filter((other) => other.published > entry.published), older = dated.filter((other) => other.published < entry.published);
-  if (newer.length) return note("Older than", newer);
-  return older.length ? note("Newer than", older) : note("Another version of", others);
-}
 
 // target: what the buttons do (targetOf for a node's menu).
 export async function openBrowser(node, spec, target = targetOf(node, spec)) {
@@ -177,7 +165,7 @@ export async function openBrowser(node, spec, target = targetOf(node, spec)) {
     if (!picked.size) return batch.replaceChildren();
     const list = files.filter((entry) => picked.has(entry.file)), plural = list.length === 1 ? what : spec.plural;
     batch.replaceChildren(element("span", { class: "count" }, `${list.length} ${plural} picked · ${sizeText(sizeOf(list))}`),
-      ...(list.length === 2 ? [element("button", { class: "batch-compare", title: "The two side by side: what differs is marked", onclick: () => compare(...list) }, "Compare")] : []),
+      ...(list.length === 2 ? [element("button", { class: "batch-compare", title: "The two side by side: what differs is marked", onclick: () => compareModels(spec, ...list) }, "Compare")] : []),
       element("button", { class: "batch-star", onclick: () => background(batchFavorite(true)) }, "Star"),
       element("button", { class: "batch-unstar", onclick: () => background(batchFavorite(false)) }, "Unstar"),
       ...(spec.manage ? [element("button", { class: "batch-move", onclick: () => background(batchMove()) }, "Move…"),
@@ -272,89 +260,26 @@ export async function openBrowser(node, spec, target = targetOf(node, spec)) {
     draw();
   }
   const storeUse = (shown) => (target?.model && shown.kind === kind ? useFile : null); // Use in the store: for this node's list.
-  // Duplicates: the same file (the same sha256, known once looked up) under other names, or other versions of one Civitai model for the same base model.
-  // Who is whose copy or version, worked out once per draw (draw() calls indexFiles first): asked for each card, a scan of every file was N² a draw.
-  let bySha = new Map(), byModel = new Map(), versionIds = new Set();
-  const modelKey = (entry) => `${entry.model_id} ${entry.base_model} ${entry.model_size}`; // A 2.9B version is no newer 2B one.
-  function indexFiles() {
-    const add = (map, key, entry) => map.set(key, [...(map.get(key) ?? []), entry]);
-    bySha = new Map();
-    byModel = new Map();
-    versionIds = new Set(files.map((entry) => entry.version_id));
-    for (const entry of files) {
-      if (entry.sha256) add(bySha, entry.sha256, entry);
-      if (entry.model_id) add(byModel, modelKey(entry), entry);
-    }
-  }
-  const versionsOf = (entry) => (entry.model_id ? (byModel.get(modelKey(entry)) ?? []).filter((other) => other.version_id !== entry.version_id) : []);
-  const hasTwin = (entry) => copiesOf(entry).length > 0 || versionsOf(entry).length > 0;
-  const twinGroup = (entry) => (versionsOf(entry).length ? modelKey(entry) : entry.sha256);
-  // Copies and versions next to each other, the newest version first.
-  const byTwins = (order) => (a, b) => twinGroup(a).localeCompare(twinGroup(b)) || (b.published || "").localeCompare(a.published || "") || order(a, b);
-  const copiesOf = (entry) => (entry.sha256 ? (bySha.get(entry.sha256) ?? []).filter((other) => other !== entry) : []);
-  const hasUpdate = (entry) => !!entry.newer && !versionIds.has(entry.newer.id); // A newer version on Civitai that isn't here yet (then it is a duplicate).
+  let twins = twinsOf([]); // Of the files as last drawn.
   const sizeOf = (list) => list.reduce((sum, entry) => sum + entry.size, 0);
   // The rows of the tree that aren't folders, picked as one: what they show. The ones worth a look are only there when they have files.
   const FAVORITES = "\u0002favorites", DUPES = "\u0002dupes";
   const VIEWS = new Map([
     [FAVORITES, { name: "Favorites", class: "favs", title: "Your favorites (☆ on a card)", test: (entry) => entry.favorite }],
-    ["\u0002updates", { name: "Updates", class: "only-updates", title: `The ${spec.plural} with a newer version on Civitai (known once looked up)`, test: hasUpdate, look: true }],
-    [DUPES, { name: "Duplicates", class: "only-dupes", title: `The ${spec.plural} that are the same file as another, or an older or newer version of one (known once looked up)`, test: hasTwin, look: true }],
+    ["\u0002updates", { name: "Updates", class: "only-updates", title: `The ${spec.plural} with a newer version on Civitai (known once looked up)`, test: (entry) => twins.hasUpdate(entry), look: true }],
+    [DUPES, { name: "Duplicates", class: "only-dupes", title: `The ${spec.plural} that are the same file as another, or an older or newer version of one (known once looked up)`, test: (entry) => twins.hasTwin(entry), look: true }],
     ["\u0002fresh", { name: "Not looked up", class: "only-fresh", title: `The ${spec.plural} Civitai wasn't asked about yet: their name, base model, updates and duplicates aren't known`, test: (entry) => !entry.checked, look: true }],
   ]);
-  // ⇆ Compare: two side by side, what differs marked (Ctrl+click two cards, then Compare; a duplicate's line; or a card's menu with one other picked).
-  function compare(a, b) {
-    if (!a || !b) return;
-    const facts = [["File", (entry) => entry.file], ["Name", (entry) => entry.name || "—"], ["Size", (entry) => `${(entry.size / 1024 ** 2).toFixed(1)} MB`],
-      ["Base model", (entry) => entry.base_model || "—"], ["Trigger words", (entry) => entry.trigger_words.join(", ") || "—"], ["Your settings", (entry) => entry.settings || "—"],
-      ["Tags", (entry) => (entry.tags ?? []).join(", ") || "—"], ["Downloads", (entry) => entry.stats?.downloads?.toLocaleString() ?? "—"],
-      ["Likes", (entry) => entry.stats?.likes?.toLocaleString() ?? "—"], ["Creator", (entry) => entry.creator || "—"], ["Updated", (entry) => (entry.updated ? dateText(entry.updated) : "—")],
-      ["Newer version", (entry) => entry.newer?.name ?? "—"], ["Civitai", (entry) => (entry.checked ? (entry.found ? "found" : "not on Civitai") : "not looked up")]];
-    const backdrop = element("div", { class: "dfcmp-back" });
-    const shut = () => { backdrop.remove(); document.removeEventListener("keydown", onCompareKey, true); };
-    const onCompareKey = (event) => { if (asking()) return; if (event.key === "Escape") { event.stopPropagation(); shut(); } };
-    backdrop.addEventListener("mousedown", (event) => { if (event.target === backdrop) shut(); });
-    document.addEventListener("keydown", onCompareKey, true);
-    backdrop.append(element("div", { class: "dfcmp" },
-      element("h2", {}, `Compare ${spec.plural}`, element("button", { class: "close-compare", title: "Close (Esc)", "aria-label": "Close", onclick: shut }, "✕")),
-      ...(a.sha256 && a.sha256 === b.sha256 ? [element("div", { class: "same" }, "The same file (the same hash) under two names: one of them can go.")] : []),
-      element("table", {}, element("tr", {}, element("th"), element("td", {}, picture(a)), element("td", {}, picture(b))),
-        ...facts.map(([label, value]) => element("tr", { class: value(a) === value(b) ? "" : "diff" }, element("th", {}, label), element("td", {}, value(a)), element("td", {}, value(b)))))));
-    document.body.append(backdrop);
-  }
   // The card's menu: ⋯, a right-click or the menu key.
   function cardItems(entry) {
     const other = picked.size === 1 && !picked.has(entry.file) ? files.find((item) => item.file === [...picked][0]) : null;
     const extra = [
       [picked.has(entry.file) ? "☑ Let go of it" : "☐ Pick it", () => togglePick(entry.file)],
-      ...(other ? [[`⇆ Compare with ${shortName(other.file)}`, () => compare(other, entry)]] : []),
-      ...copiesOf(entry).map((copy) => [`⧉ Compare with its copy ${shortName(copy.file)}`, () => compare(entry, copy)]),
-      ...versionsOf(entry).map((version) => [`⧉ Compare with the version ${shortName(version.file)}`, () => compare(entry, version)]),
+      ...(other ? [[`⇆ Compare with ${shortName(other.file)}`, () => compareModels(spec, other, entry)]] : []),
+      ...twins.copiesOf(entry).map((copy) => [`⧉ Compare with its copy ${shortName(copy.file)}`, () => compareModels(spec, entry, copy)]),
+      ...twins.versionsOf(entry).map((version) => [`⧉ Compare with the version ${shortName(version.file)}`, () => compareModels(spec, entry, version)]),
     ];
-    return fileItems(spec, entry, { actions, say, update, newer: hasUpdate(entry) && spec.civitai !== false, extra });
-  }
-  // What there is to do about a file, a line each; a click does it (or asks, where it is a download).
-  function notesOf(entry) {
-    const note = (type, text, title, onclick) => element("button", { class: `note ${type}`, title, onclick }, text);
-    const notes = [];
-    if (hasUpdate(entry)) {
-      const { name, url } = entry.newer;
-      notes.push(note("newer", `${name} is out`, `A newer version is on Civitai: ${name}`, (event) => menuAt(event.currentTarget, [
-        ...(spec.civitai === false ? [] : [[`⬇ Download ${name} next to it`, () => downloadNewer(entry)]]), [`See ${name} on Civitai ↗`, () => openLink(url)]])));
-    }
-    const copies = copiesOf(entry), versions = versionsOf(entry);
-    if (copies.length) notes.push(note("dupe", `Same file as ${copies.map((copy) => shortName(copy.file)).join(", ")}`, `The same file (the same hash) as ${copies.map((copy) => copy.file).join(", ")}: one of them can go. Click to compare`, () => compare(entry, copies[0])));
-    if (versions.length) {
-      const { text, other } = versionNote(entry, versions);
-      notes.push(note("dupe", text, `${text}: versions of one model on Civitai. They can be for different uses (another size, a turbo): click to compare them`, () => compare(entry, other)));
-    }
-    if (!entry.checked) {
-      notes.push(note("fresh", "Not looked up yet", "Look it up on Civitai, by its hash", (event) => {
-        event.currentTarget.disabled = true; // The answer draws the card again.
-        background(askCivitai(spec, entry, { say, update }));
-      }));
-    }
-    return notes;
+    return fileItems(spec, entry, { actions, say, update, newer: twins.hasUpdate(entry) && spec.civitai !== false, extra });
   }
   function card(entry) {
     const used = entry.file === target?.model?.value, name = entry.name || shortName(entry.file);
@@ -370,7 +295,7 @@ export async function openBrowser(node, spec, target = targetOf(node, spec)) {
         element("div", { class: "muted file", title: entry.file }, entry.file),
         element("div", { class: "muted facts" }, facts.join(" · ")),
         ...(entry.settings ? [element("div", { class: "muted own", title: `Your recommended settings, from Model info: ${entry.settings}` }, `⚙ ${entry.settings}`)] : []),
-        ...notesOf(entry),
+        ...notesOf(spec, entry, twins, { say, update, downloadNewer }),
         element("div", { class: "buttons" }, ...(target?.model ? [use] : []), info, more)));
     if (spec.manage) dragSource(box, kind, entry.file);
     withMenu(box, () => cardItems(entry));
@@ -452,7 +377,7 @@ export async function openBrowser(node, spec, target = targetOf(node, spec)) {
       ...(worth.length ? [treePart("Worth a look"), ...worth.map(viewRow)] : []));
   }
   function draw() {
-    indexFiles();
+    twins = twinsOf(files);
     const view = VIEWS.get(folder);
     if (view?.look && !files.some((entry) => view.test(entry))) folder = ""; // Nothing left there: its row goes.
     const bases = basesOf(files);
@@ -467,7 +392,7 @@ export async function openBrowser(node, spec, target = targetOf(node, spec)) {
       .map(([tag, count]) => element("option", { value: tag }, `${tag} (${count})`)));
     tagFilter.value = tagCounts.has(chosenTag) ? chosenTag : "";
     tagFilter.hidden = !tagCounts.size; // Nothing looked up yet: no tags to pick.
-    const shown = files.filter(matches).sort(folder === DUPES ? byTwins(ORDERS[sort.value]) : ORDERS[sort.value]);
+    const shown = files.filter(matches).sort(folder === DUPES ? twins.byTwins(ORDERS[sort.value]) : ORDERS[sort.value]);
     place.textContent = VIEWS.get(folder)?.name ?? (folder || `All ${spec.plural}`);
     total.textContent = shown.length ? `${shown.length} · ${sizeText(sizeOf(shown))}` : "";
     cardsByFile = new Map();

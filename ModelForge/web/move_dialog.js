@@ -1,22 +1,21 @@
 import { addStyleOnce, asking, element } from "./dom.js";
+import { addThemeStyle } from "./theme.js";
 
 // The folder picker of "⇄ Move" in the model browsers: the existing folders (the current one marked), the top folder, and a
 // field for a new folder (made by the move, a / for subfolders). Resolves with the folder ("" for the top folder), or null when cancelled.
 const STYLE = `
-.dfmv-back{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:10003;display:flex;align-items:center;justify-content:center}
-.dfmv{background:#353535;color:#ddd;border:1px solid #555;border-radius:10px;width:min(460px,92vw);max-height:80vh;display:flex;flex-direction:column;gap:8px;padding:14px 16px;font:14px system-ui,sans-serif;box-shadow:0 10px 40px #000a;box-sizing:border-box}
-.dfmv h3{margin:0;font-size:16px;color:#fff;word-break:break-all}.dfmv .list{overflow:auto;border:1px solid #4a4a4a;border-radius:6px;padding:4px;min-height:80px}
-.dfmv .item{padding:4px 8px;border-radius:4px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.dfmv .item:hover{background:#2f3f55}
-.dfmv .item.here{color:#888;cursor:default}.dfmv .item.here:hover{background:none}
-.dfmv input{background:#262626;color:#eee;border:1px solid #555;border-radius:4px;padding:6px 8px;font:inherit}.dfmv .row{display:flex;gap:8px}.dfmv .row input{flex:1}
-.dfmv button{background:#222;color:#eee;border:1px solid #666;border-radius:6px;padding:5px 12px;cursor:pointer;font:inherit}.dfmv button:hover{background:#2c2c2c}
+.dfmv-back{z-index:10003}.dfmv{width:min(480px,92vw);display:flex;flex-direction:column}.dfmv .close{flex:none}
+.dfmv .list{overflow:auto;min-height:80px;display:flex;flex-direction:column;gap:2px;margin:0 -10px}.dfmv button.item{flex:none;display:flex;align-items:center;gap:8px;background:none;border:0;text-align:left;padding:0 10px}
+.dfmv button.item:hover{background:var(--df-card)}.dfmv .item .name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dfmv button.item:disabled{opacity:1;background:var(--df-on)}.dfmv .item:disabled .muted{color:inherit}
+.dfmv .new{display:flex;gap:8px;margin-top:16px}.dfmv .new input{flex:1}
 `;
-const TOP = "(top folder)";
+const TOP = "Top folder";
 
 export function pickFolder({ title, folders, current = "" }) {
+  addThemeStyle();
   addStyleOnce("dfmv-style", STYLE);
   return new Promise((resolve) => {
-    const back = element("div", { class: "dfmv-back" });
+    const back = element("div", { class: "df-back dfmv-back" });
     const done = (value) => {
       back.remove();
       document.removeEventListener("keydown", onKey, true);
@@ -27,25 +26,30 @@ export function pickFolder({ title, folders, current = "" }) {
       event.stopPropagation(); // Only the picker closes, not the browser under it.
       done(null);
     };
-    const item = (folder) => {
-      const here = folder === current;
-      return element("div", { class: "item" + (here ? " here" : ""), "data-folder": folder, title: here ? "It is already here" : `Move to ${folder || TOP}`,
-        onclick: () => { if (!here) done(folder); } }, `📁 ${folder || TOP}${here ? " (here)" : ""}`);
+    const item = (folder) => { // A row under its parent's, as in the browser's tree.
+      const parts = folder.split("/"), here = folder === current;
+      const row = element("button", { class: "item" + (here ? " here" : ""), "data-folder": folder, title: here ? "It is already here" : `Move to ${folder || "the top folder"}`,
+        style: `padding-left:${parts.length * 14 - 4}px`, onclick: () => done(folder) }, element("span", { class: "name" }, parts.at(-1) || TOP), ...(here ? [element("span", { class: "muted" }, "Now here")] : []));
+      row.disabled = here;
+      return row;
     };
-    const field = element("input", { placeholder: "New folder, for example styles/anime" });
-    const go = () => {
-      const folder = field.value.trim().replace(/\\/g, "/").split("/").filter(Boolean).join("/"); // No slashes at the ends, nor doubled.
-      if (folder && folder !== current) done(folder);
+    const field = element("input", { placeholder: "New folder, for example styles/anime", "aria-label": "New folder", oninput: () => { move.disabled = !typed(); } });
+    const typed = () => { // The folder typed, no slashes at its ends, nor doubled; "" where there is nothing to move to.
+      const folder = field.value.trim().replace(/\\/g, "/").split("/").filter(Boolean).join("/");
+      return folder === current ? "" : folder;
     };
+    const go = () => { if (typed()) done(typed()); };
+    const move = element("button", { class: "go", onclick: go }, "Move");
+    move.disabled = true;
     field.addEventListener("keydown", (event) => { if (event.key === "Enter") go(); });
     back.addEventListener("mousedown", (event) => { if (event.target === back) done(null); });
     document.addEventListener("keydown", onKey, true);
-    back.append(element("div", { class: "dfmv" },
-      element("h3", {}, title),
+    back.append(element("div", { class: "df-look df-win dfmv", role: "dialog", "aria-label": title },
+      element("div", { class: "df-win-head" }, element("h2", {}, title), element("button", { class: "close", title: "Cancel (Esc)", "aria-label": "Cancel", onclick: () => done(null) }, "✕")),
       element("div", { class: "list" }, ...["", ...folders.filter(Boolean)].map(item)),
-      element("div", { class: "row" }, field, element("button", { class: "go", onclick: go }, "Move")),
-      element("div", { class: "row" }, element("span", { style: "flex:1" }), element("button", { onclick: () => done(null) }, "Cancel"))));
+      element("div", { class: "new" }, field, move)));
     document.body.append(back);
+    back.querySelector(".here")?.scrollIntoView({ block: "center" });
     field.focus();
   });
 }

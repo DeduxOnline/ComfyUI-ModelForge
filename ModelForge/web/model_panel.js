@@ -4,37 +4,35 @@ import { sizeSlider } from "./card_size.js";
 import { watchDownloads } from "./civitai.js";
 import { addStyleOnce, background, element } from "./dom.js";
 import { blurSwitch } from "./media.js";
-import { closeMenu, showMenu, withMenu } from "./menu.js";
+import { closeMenu, menuAt, showMenu, withMenu } from "./menu.js";
 import { openBrowser } from "./model_browser.js";
+import { notesOf, twinsOf } from "./model_notes.js";
 import { openStore } from "./model_store.js";
-import { BROWSERS, ORDERS, SORTS, basesOf, changing, copyText, fetchList, fileActions, fileItems, followInGraph, foldersOf, hasUpdate, inFolder, matchesSearch, onModelsChanged,
+import { BROWSERS, ORDERS, SORTS, basesOf, changing, copyText, fetchList, fileActions, fileItems, followInGraph, foldersOf, inFolder, matchesSearch, onModelsChanged,
   pictureOf, setWidget, shortName, sizeText, statusLine, targetsOf } from "./model_files.js";
 import { dragSource, dropOnCanvas } from "./move_dialog.js";
+import { addThemeStyle } from "./theme.js";
 import { updatesRunning } from "./updates.js";
 import { recall, remember, scrollBack } from "./window_memory.js";
 
 // The ModelForge tab of ComfyUI's sidebar: the model files as small cards beside the canvas, one kind at a time. A click puts a model in the selected
 // node, a card dropped on the canvas in the node under it or in a new loader. The right-click menu manages the file; what needs room (many files at
-// once, comparing, duplicates) is in the model browser, one button away.
+// once, the duplicates together) is in the model browser, one button away.
 const STYLE = `
-.dfsb{height:100%;box-sizing:border-box;display:flex;flex-direction:column;gap:6px;padding:8px;font:13px var(--font-inter,Inter,sans-serif);color:var(--fg-color,#fff);--dfsb-muted:var(--descrip-text,#999)}
-.dfsb .row{display:flex;gap:5px;align-items:center;flex-wrap:wrap}.dfsb .head b{flex:1;font-size:14px}
-.dfsb input:not([type]),.dfsb select{background:var(--comfy-input-bg,#222);color:var(--input-text,#ddd);border:1px solid var(--border-color,#4e4e4e);border-radius:4px;padding:5px 7px;font:inherit;min-width:0;box-sizing:border-box}
-.dfsb input:not([type]){width:100%}.dfsb select{flex:1 1 90px}
-.dfsb button{background:var(--comfy-input-bg,#222);color:inherit;border:1px solid var(--border-color,#4e4e4e);border-radius:4px;padding:3px 8px;cursor:pointer;font:inherit}
-.dfsb button:hover{border-color:var(--fg-color,#fff)}.dfsb button.on{background:color-mix(in srgb,var(--primary-background,#0b8ce9) 35%,var(--comfy-menu-bg,#353535))}
-.dfsb .status{color:var(--dfsb-muted);font-size:12px;word-break:break-word}.dfsb .status button{margin-left:6px;padding:0 6px;font-size:12px}.dfsb [hidden]{display:none}
-.dfsb .grid{flex:1;min-height:0;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(118px*var(--df-cards),100%),1fr));gap:7px;align-content:start;grid-auto-rows:max-content}
-.dfsb .card{background:var(--comfy-input-bg,#222);border:1px solid var(--border-color,#4e4e4e);border-radius:6px;overflow:hidden;cursor:pointer;display:flex;flex-direction:column}
-.dfsb .card:hover,.dfsb .card:focus-visible{border-color:var(--primary-background,#0b8ce9);outline:none}
-.dfsb .pic{position:relative;aspect-ratio:1;overflow:hidden;display:flex;align-items:center;justify-content:center}.dfsb .pic img,.dfsb .pic video{width:100%;height:100%;object-fit:cover;display:block}
-.dfsb .pic .none{font-size:32px;opacity:.4}.dfsb .blur{filter:blur(16px)}
-.dfsb .pic .base{position:absolute;left:4px;bottom:4px;max-width:calc(100% - 8px);box-sizing:border-box;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:rgb(0 0 0/.7);color:#fff;border-radius:4px;padding:0 5px;font-size:11px}
-.dfsb .pic .fav{position:absolute;right:4px;top:4px;background:rgb(0 0 0/.6);color:#fff;border:none;line-height:1;padding:3px 5px;font-size:14px}.dfsb .pic .fav.on{color:gold}
-.dfsb .title{padding:4px 6px 0;font-weight:600;word-break:break-word;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
-.dfsb .words{padding:3px 6px 5px;display:flex;flex-wrap:wrap;gap:3px}
-.dfsb .words span{max-width:100%;box-sizing:border-box;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:1px solid var(--border-color,#4e4e4e);border-radius:4px;padding:0 4px;font-size:11px;cursor:copy}
-.dfsb .count{margin-left:auto;color:var(--dfsb-muted)}.dfsb .grid{scrollbar-width:thin}.dfsb .none-here{grid-column:1/-1;color:var(--dfsb-muted)}
+.dfsb{height:100%;display:flex;flex-direction:column;gap:8px;padding:10px 12px 0;font-size:13px}
+.dfsb .row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.dfsb .head h2{flex:1;margin:0;font-size:16px}
+.dfsb button{min-height:30px;padding:3px 10px}.dfsb :is(input:not([type]),select){min-height:32px;padding:4px 8px}.dfsb .search{width:100%}.dfsb select{flex:1 1 90px}.dfsb .reload{width:30px;padding:0}
+.dfsb .tabs{gap:2px}.dfsb .tabs button{border-color:transparent;background:none;color:var(--df-muted)}.dfsb .tabs button:hover{color:var(--df-fg);background:var(--df-card)}.dfsb .tabs button.on{background:var(--df-on);color:var(--df-fg);font-weight:600}
+.dfsb .status{color:var(--df-muted);overflow-wrap:anywhere}.dfsb .status:not(:has(:not(:empty))){display:none}.dfsb .status button{margin-left:8px;padding:0 8px;min-height:24px;color:var(--df-fg)}.dfsb .count{margin-left:auto}
+.dfsb .grid{flex:1;min-height:0;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(118px*var(--df-cards),100%),1fr));gap:8px;align-content:start;grid-auto-rows:max-content;padding:2px 2px 12px}.dfsb .none-here{grid-column:1/-1;color:var(--df-muted)}
+.dfsb .card{background:var(--df-card);border:1px solid var(--df-line);border-radius:8px;overflow:hidden;cursor:pointer;display:flex;flex-direction:column;min-width:0}.dfsb .card:hover{border-color:var(--df-go)}
+.dfsb .pic{position:relative;aspect-ratio:1;background:var(--df-field);overflow:hidden;display:flex;align-items:center;justify-content:center}.dfsb .pic :is(img,video){width:100%;height:100%;object-fit:cover;object-position:50% 20%;display:block}.dfsb .pic .none{font-size:32px;opacity:.35}.dfsb .blur{filter:blur(16px)}
+.dfsb .pic .base{position:absolute;left:6px;top:6px;max-width:calc(100% - 44px);box-sizing:border-box;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:color-mix(in srgb,var(--comfy-menu-bg,#353535) 85%,transparent);border-radius:4px;padding:1px 5px;font-size:11px;font-weight:600}
+.dfsb .pic .fav{position:absolute;right:6px;top:6px;width:26px;min-height:26px;padding:0;line-height:1;font-size:14px;background:color-mix(in srgb,var(--comfy-menu-bg,#353535) 85%,transparent)}.dfsb .pic .fav.on{color:gold;background:rgb(0 0 0/.7)}
+.dfsb .body{display:flex;flex-direction:column;gap:3px;padding:7px 8px 8px;min-width:0}.dfsb .name{display:flex;gap:4px;align-items:flex-start}.dfsb .title{flex:1;min-width:0;font-weight:600;line-height:1.35;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.dfsb .name .more{flex:none;width:22px;min-height:20px;padding:0;line-height:1;background:none;border-color:transparent;color:var(--df-muted)}.dfsb .name .more:hover{color:var(--df-fg);border-color:var(--df-line)}
+.dfsb .words{display:flex;flex-wrap:wrap;gap:3px}.dfsb .words span{max-width:100%;box-sizing:border-box;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:var(--df-field);color:var(--df-muted);border-radius:4px;padding:1px 6px;font-size:11px;cursor:copy}.dfsb .words span:hover{color:var(--df-fg)}
+.dfsb button.note{background:none;border:0;padding:0;min-height:20px;font-size:12px;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--df-muted)}.dfsb button.note.newer{color:var(--df-link)}.dfsb button.note.dupe{color:var(--df-twin)}.dfsb button.note:hover{text-decoration:underline}
 `;
 const TAB = "modelforge-models", MEMORY = "panel";
 // The loader a model dropped on an empty place gets.
@@ -43,6 +41,7 @@ const LOADERS = { loras: "LoraLoader", checkpoints: "CheckpointLoaderSimple", di
 const lists = new Map(); // kind -> its files, once asked for.
 const unread = new Set(); // The kinds whose files could not be listed the last time.
 const asked = new Map(); // kind -> how often: an answer that comes after a newer one is left out.
+let twins = twinsOf([]); // Of the files as last drawn.
 let current = BROWSERS[0], ui = null; // ui: the panel's elements, made once; ComfyUI puts them in the sidebar and takes them out.
 const filters = { search: "", folder: "", base: "", sort: "name", favorites: false, updates: false };
 const visible = () => ui?.root.isConnected === true;
@@ -124,17 +123,20 @@ const copy = (text) => copyText(text, ui.say);
 
 const below = (box) => { const { left, bottom } = box.getBoundingClientRect(); return { clientX: left + 20, clientY: bottom }; };
 function cardItems(spec, entry, box) {
-  const newer = spec.civitai !== false && hasUpdate(entry, filesOf(spec));
+  const newer = spec.civitai !== false && twins.hasUpdate(entry);
   return [
     ["Use in the selected node", () => useInSelected(spec, entry, below(box))],
     ...fileItems(spec, entry, { actions: actionsOf(spec), say: ui.say, update: (changed) => update(spec, changed), newer }),
   ];
 }
 function card(spec, entry) {
+  const name = entry.name || shortName(entry.file), { downloadNewer, setFavorite } = actionsOf(spec);
   const words = entry.trigger_words.slice(0, 3).map((word) => element("span", { title: `${word}\nClick to copy`, onclick: () => copy(word) }, word));
+  const more = element("button", { class: "more", title: "More (or right-click the card)", "aria-label": `More for ${name}`, onclick: () => menuAt(more, cardItems(spec, entry, box)) }, "⋯");
   const box = element("div", { class: "card", tabindex: "0", role: "button", "data-file": entry.file,
     title: `${entry.file} · ${sizeText(entry.size)}\nClick: into the selected node. Drag: onto the canvas. Right-click: more.` },
-  pictureOf(spec, entry, actionsOf(spec).setFavorite), element("div", { class: "title" }, entry.name || shortName(entry.file)), element("div", { class: "words" }, ...words));
+  pictureOf(spec, entry, setFavorite), element("div", { class: "body" }, element("div", { class: "name" }, element("div", { class: "title" }, name), more),
+    ...(words.length ? [element("div", { class: "words" }, ...words)] : []), ...notesOf(spec, entry, twins, { say: ui.say, update: (changed) => update(spec, changed), downloadNewer })));
   box.addEventListener("click", (event) => {
     if (!event.target.closest("button, .words span")) useInSelected(spec, entry, event);
   });
@@ -159,10 +161,11 @@ function draw() {
   for (const tab of ui.tabs.children) tab.classList.toggle("on", tab.dataset.kind === spec.kind);
   filters.folder = choices(ui.folder, "All folders", foldersOf(files), filters.folder);
   filters.base = choices(ui.base, "All base models", basesOf(files), filters.base);
-  const updates = files.filter((entry) => hasUpdate(entry, files));
+  twins = twinsOf(files);
+  const updates = files.filter((entry) => twins.hasUpdate(entry));
   if (!updates.length) filters.updates = false;
   ui.updates.hidden = !updates.length;
-  ui.updates.textContent = `🆕 ${updates.length}`;
+  ui.updates.textContent = `Updates ${updates.length}`;
   ui.updates.classList.toggle("on", filters.updates);
   ui.favorites.classList.toggle("on", filters.favorites);
   ui.find.hidden = spec.civitai === false;
@@ -207,9 +210,9 @@ function build() {
   const sort = select("sort");
   sort.append(...SORTS.map(([value, label]) => element("option", { value }, label)));
   sort.value = filters.sort;
-  ui = { say, scroll: last.scroll ?? 0, folder: select("folder"), base: select("base"), favorites: toggle("favorites", "Show only your favorites", "★"),
-    updates: toggle("updates", "Show only the models with a newer version on Civitai (known once looked up)", "🆕"), count: element("span", { class: "count" }),
-    find: element("button", { class: "find", title: "Find on Civitai and download", onclick: findModels }, "＋"),
+  ui = { say, scroll: last.scroll ?? 0, folder: select("folder"), base: select("base"), favorites: toggle("favorites", "Show only your favorites", "Favorites"),
+    updates: toggle("updates", "Show only the models with a newer version on Civitai (known once looked up)", "Updates"), count: element("span", { class: "muted count" }),
+    find: element("button", { class: "go find", title: "Find on Civitai and download", onclick: findModels }, "＋ Find"),
     tabs: element("div", { class: "row tabs" }, ...BROWSERS.map((spec) => element("button", { "data-kind": spec.kind, onclick: () => showKind(spec) }, spec.plural.replace(/^./, (letter) => letter.toUpperCase())))),
     grid: element("div", { class: "grid", onscroll: () => { if (visible()) ui.scroll = ui.grid.scrollTop; } }) };
   // The whole browser, for the selected node when it has a list of the kind.
@@ -217,9 +220,9 @@ function build() {
     const node = selectedNodes().find((item) => targetsOf(item, current).length);
     background(openBrowser(node, current));
   };
-  ui.root = element("div", { class: "dfsb" },
-    element("div", { class: "row head" }, element("b", {}, "ModelForge"), ui.find, element("button", { class: "reload", title: "Read the folders again", onclick: () => background(show(current)) }, "↻"),
-      element("button", { class: "expand", title: "Open the model browser: many files at once, compare, duplicates, look up all", onclick: expand }, "⤢")),
+  ui.root = element("div", { class: "dfsb df-look" },
+    element("div", { class: "row head" }, element("h2", {}, "ModelForge"), element("button", { class: "reload", title: "Read the folders again", "aria-label": "Read the folders again", onclick: () => background(show(current)) }, "↻"),
+      element("button", { class: "expand", title: "Open the model browser: many files at once, compare, duplicates, look up all", onclick: expand }, "Browser"), ui.find),
     ui.tabs, search, element("div", { class: "row" }, ui.folder, ui.base), element("div", { class: "row" }, sort, ui.favorites, ui.updates),
     element("div", { class: "row" }, blurSwitch(() => draw()), sizeSlider(ui.grid, "panel"), ui.count), status, ui.grid);
   const again = (kind) => { if (visible() && kind === current.kind) background(show(current)); }; // Not shown: read again when it is.
@@ -230,6 +233,7 @@ function build() {
 }
 // ComfyUI calls it when the tab opens, and again when it redraws the sidebar.
 function render(container) {
+  addThemeStyle();
   addStyleOnce("dfsb-style", STYLE);
   if (!ui) build();
   if (ui.root.parentElement === container && container.childNodes.length === 1) return;

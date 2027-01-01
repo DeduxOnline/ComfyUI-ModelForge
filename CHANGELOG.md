@@ -10,7 +10,8 @@ nodes and features, a patch for fixes. Each version is a [release on GitHub](htt
 ### Added
 - A **ModelForge** tab in ComfyUI's sidebar: your LoRAs, checkpoints, diffusion models, text encoders and VAEs as small cards beside the canvas, with
   search, filters and favorites. A click puts a model in the selected node; a card dragged onto the canvas goes into the loader under it, or
-  into a new one. Its right-click menu has Model info, the Civitai lookup, rename, move and delete with ↶ Undo; ⤢ opens the whole model browser.
+  into a new one. Its right-click menu (or ⋯) has Model info, the Civitai lookup, rename, move and delete with ↶ Undo; **Browser** opens the whole model browser. A line
+  on a card says what there is to do about the file, as in the browsers: a newer version, a duplicate, not looked up.
 - A slider for the size of the cards in the sidebar panel, the model browsers and the Civitai store; each keeps its own, and a double-click brings
   the usual size back.
 - **＋ Find on Civitai** is now a store: a front page with shelves (popular this week, new, highest rated, styles, characters...) for the base model
@@ -23,7 +24,8 @@ nodes and features, a patch for fixes. Each version is a [release on GitHub](htt
 - The **model browsers** have a new look, that of the store: favorites, folders and, under **Worth a look**, the updates, duplicates and files not looked
   up yet at the left; calmer cards with **Use**, **Info** and **⋯** (also a right-click) for everything else; and a line on a card that says what
   there is to do about it (a newer version, a duplicate, not looked up) and does it on a click. The trigger words, tags, downloads and creator are in
-  Model info; the search and the tag filter go by them as before.
+  Model info; the search and the tag filter go by them as before. The folder picker of **Move…** (the folders as a tree), the comparison and the window
+  with the keys have the same look, and follow ComfyUI's palette, light ones too.
 - Model browsers: two versions of one Civitai model are shown like duplicates, side by side under **Duplicates**, and **Updates** has only the
   models whose newer version you don't have yet.
 - Newer versions of your models are looked for when you open ComfyUI (at most every 12 hours): the models already looked up are asked for on Civitai

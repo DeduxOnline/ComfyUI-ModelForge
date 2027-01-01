@@ -177,7 +177,11 @@ for (const vue of [true, false]) {
         await expect(page.locator(".dflb .status")).toContainText(`Moved ${top}/a/one.safetensors to ${top}/b/one.safetensors`);
         expect(fs.existsSync(loras(top, "b", "one.safetensors")) && !fs.existsSync(loras(top, "a"))).toBe(true); // The empty folder went too.
         await cardMenu(page, page.locator(".dflb .card", { hasText: "one.safetensors" }), "⇄ Move…");
+        await expect(picker.locator("button.go")).toBeDisabled(); // Nowhere to move to yet.
+        await picker.locator("input").fill(`${top}/b/`); // Where it is already.
+        await expect(picker.locator("button.go")).toBeDisabled();
         await picker.locator("input").fill(`${top}/new place`); // A new folder.
+        await expect(picker.locator("button.go")).toBeEnabled();
         await picker.locator("input").press("Enter");
         await expect(page.locator(".dflb .status")).toContainText(`to ${top}/new place/one.safetensors`);
         await page.locator(".dflb .card", { hasText: "two.safetensors" }).dragTo(page.locator(`.dflb .tree .row[data-path="${top}"]`));
@@ -368,7 +372,7 @@ for (const vue of [true, false]) {
         // ⌨: ? (or the button) shows the keys; Escape closes only them.
         await browser.locator("h2").click();
         await page.keyboard.press("?");
-        await expect(page.locator(".df-keys h3")).toHaveText("⌨ LoRA Browser");
+        await expect(page.locator(".df-keys h2")).toHaveText("Keys of the LoRA Browser");
         await expect(page.locator(".df-keys")).toContainText("Pick every card shown");
         await page.keyboard.press("Escape");
         await expect(page.locator(".df-keys")).toHaveCount(0);
@@ -927,7 +931,7 @@ for (const vue of [true, false]) {
       await t5.locator(".title").click();
       await page.locator(".df-menu button", { hasText: "clip_name2" }).click();
       await expect.poll(() => widgetValue(page, clip, "clip_name2")).toBe("t5xxl_fp16.safetensors");
-      // ⤢: the whole browser, for the selected node.
+      // The whole browser, for the selected node.
       await page.locator(".dfsb .expand").click();
       await expect(page.locator(".dflb h2")).toHaveText("Text encoders");
       await expect(page.locator(".dflb .card button.use")).toHaveCount(2);
@@ -937,6 +941,32 @@ for (const vue of [true, false]) {
       await expect(page.locator(".dfsb")).toHaveCount(0);
       await openPanel(page);
       await expect(page.locator('.dfsb .tabs button[data-kind="text_encoders"]')).toHaveClass(/on/);
+    });
+
+    test("Sidebar panel: a card's line compares it with its copy or asks Civitai, and ⋯ opens its menu", async ({ page, request }) => {
+      const top = `twins_${vue ? "vue" : "classic"}`;
+      for (const [name, text] of [["a", `same ${top}`], ["b", `same ${top}`], ["c", `other ${top}`]]) writeFile(`models/loras/${top}/${name}.safetensors`, text);
+      try {
+        for (const name of ["a", "b"]) expect((await lookUp(request, "loras", `${top}/${name}.safetensors`)).ok()).toBe(true); // Hashed (not on Civitai).
+        await openPanel(page);
+        await page.locator('.dfsb [data-kind="loras"]').click();
+        await page.locator(".dfsb .search").fill(top);
+        const card = (name) => page.locator(`.dfsb .card[data-file="${top}/${name}.safetensors"]`);
+        await expect(card("a").locator(".note")).toHaveText(["Same file as b"]);
+        await card("a").locator(".note.dupe").click();
+        await expect(page.locator(".dfcmp .same")).toContainText("The same file");
+        await page.keyboard.press("Escape");
+        await expect(page.locator(".dfcmp")).toHaveCount(0);
+        await card("c").locator(".note.fresh").click();
+        await expect(page.locator(".dfsb .status")).toContainText("c: not on Civitai.");
+        await expect(card("c").locator(".note")).toHaveCount(0);
+        await cardMenu(page, card("c"), "⇄ Move…");
+        await expect(page.locator(".dfmv .item.here")).toHaveAttribute("data-folder", top);
+        await page.locator(".dfmv .close").click();
+        await expect(page.locator(".dfmv")).toHaveCount(0);
+      } finally {
+        fs.rmSync(basePath("models", "loras", top), { recursive: true, force: true });
+      }
     });
 
     test("Sidebar panel: the slider sets the size of the cards, which stays; a double-click brings the usual one back", async ({ page }) => {

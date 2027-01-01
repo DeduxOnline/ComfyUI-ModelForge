@@ -67,16 +67,17 @@ export function slashToSearch(event, search) {
 
 // ? in a window: its keys, in a small window over it; any key or click closes it (before the window sees the key).
 const KEYS_STYLE = `
-.df-keys-back{position:fixed;inset:0;z-index:10004;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.35)}
-.df-keys{background:#262626;color:#ddd;border:1px solid #666;border-radius:8px;padding:12px 16px;font:13px system-ui,sans-serif;box-shadow:0 8px 30px #000b;min-width:320px}
-.df-keys h3{margin:0 0 8px;font-size:15px;color:#fff}.df-keys table{border-collapse:collapse}.df-keys td{padding:3px 8px;vertical-align:top}
-.df-keys kbd{background:#3a3a3a;border:1px solid #555;border-radius:4px;padding:0 5px;font:12px ui-monospace,monospace;white-space:nowrap}.df-keys .hint{color:#888;margin-top:8px}
+.df-keys-back{z-index:10004}.df-keys{width:min(460px,92vw);overflow:auto}.df-keys table{width:100%;border-collapse:collapse}.df-keys tr:not(:first-child){border-top:1px solid var(--df-line)}.df-keys td{padding:8px 0;vertical-align:top}.df-keys td:first-child{padding-right:20px;white-space:nowrap;color:var(--df-muted)}
+.df-keys kbd{display:inline-block;background:var(--df-field);color:var(--df-fg);border:1px solid var(--df-line);border-radius:5px;padding:0 7px;font:inherit;font-size:13px}.df-keys .hint{margin-top:12px}
 `;
 export function showKeys(title, keys) {
+  addThemeStyle();
   addStyleOnce("df-keys-style", KEYS_STYLE);
-  const back = element("div", { class: "df-keys-back" }, element("div", { class: "df-keys" }, element("h3", {}, `⌨ ${title}`),
-    element("table", {}, ...keys.map(([key, what]) => element("tr", {}, element("td", {}, ...key.split(" / ").flatMap((part, index) => [...(index ? [" / "] : []), element("kbd", {}, part)])),
-      element("td", {}, what)))), element("div", { class: "hint" }, "Any key or click closes this.")));
+  const names = (key) => key.split(" / ").flatMap((name, index) => [...(index ? [" or "] : []), element("kbd", {}, name)]);
+  const back = element("div", { class: "df-back df-keys-back" }, element("div", { class: "df-look df-win df-keys", role: "dialog", "aria-label": `Keys of the ${title}` },
+    element("div", { class: "df-win-head" }, element("h2", {}, `Keys of the ${title}`)),
+    element("table", {}, ...keys.map(([key, what]) => element("tr", {}, element("td", {}, ...names(key)), element("td", {}, what)))),
+    element("div", { class: "muted hint" }, "Any key or click closes this.")));
   const shut = (event) => {
     event.preventDefault();
     event.stopPropagation();
