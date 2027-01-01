@@ -15,25 +15,23 @@ for (const vue of [true, false]) {
       const items = await menuItems(page, id, "ModelForge.ModelInfo");
       expect(items).toEqual(["Model info: ink.safetensors"]);
       await clickMenu(page, id, "ModelForge.ModelInfo", "Model info");
-      await expect(page.locator(".dfmi h2")).toHaveText("Ink - v2");
+      await expect(page.locator(".dfmi h2")).toHaveText("Ink");
+      await expect(page.locator(".dfmi .mine")).toHaveText("✓ v2");
       await expect(page.locator(".dfmi")).toContainText("Illustrious");
       await expect(page.locator(".dfmi .words")).toContainText("ink style");
-      // Civitai's images one at a time, with how each was made over it on hover.
-      const stage = page.locator(".dfmi .stage");
+      // Civitai's images one at a time, with how each was made beside it.
+      const stage = page.locator(".dfmi .stage"), how = page.locator(".dfmi .how");
       await expect(page.locator(".dfmi .count")).toHaveText("1 / 2");
       await expect(stage.locator("img")).toHaveCount(1);
       await expect(stage.locator("img")).toHaveJSProperty("naturalWidth", 8);
-      await expect(stage.locator(".meta")).toHaveCSS("opacity", "0");
-      await stage.hover();
-      await expect(stage.locator(".meta")).toHaveCSS("opacity", "1");
-      await expect(stage.locator(".meta")).toContainText("seed3032258275");
-      await expect(stage.locator(".meta")).toContainText("cfg4");
-      await expect(stage.locator(".meta")).toContainText("samplerEuler a");
-      await expect(stage.locator(".meta .prompt").first()).toContainText("Ink test prompt, 1girl");
-      await expect(stage.locator(".meta a.chip")).toHaveAttribute("href", /civitai\.com\/images\/70\d/);
+      await expect(how).toContainText("Seed3032258275");
+      await expect(how).toContainText("CFG4");
+      await expect(how).toContainText("SamplerEuler a");
+      await expect(how.locator(".prompt").first()).toContainText("Ink test prompt, 1girl");
+      await expect(how.locator(".title a")).toHaveAttribute("href", /civitai\.com\/images\/70\d/);
       await page.locator(".dfmi button.next").click();
       await expect(page.locator(".dfmi .count")).toHaveText("2 / 2");
-      await expect(stage.locator(".meta")).toContainText("Civitai has no generation data for this image.");
+      await expect(how).toContainText("Civitai has no generation data for this image.");
       await page.locator('.dfmi textarea[placeholder^="Steps"]').click();
       await page.keyboard.press("ArrowRight"); // In a text field the arrow keys move the cursor, not the images.
       await expect(page.locator(".dfmi .count")).toHaveText("2 / 2");
@@ -781,18 +779,20 @@ for (const vue of [true, false]) {
       await clickMenu(page, loader, "ModelForge.ModelBrowser", "LoRAs");
       await expect(page.locator(".dflb .top select").last()).toHaveValue("downloads"); // Opens where it was closed.
       await page.keyboard.press("Escape");
-      // Model info: the tags and counts by the title, the versions (yours marked, the newer one new).
+      // Model info: the tags and counts by the title, the versions (yours marked, the newer one offered).
       await addNodes(page, [{ type: "LoraLoader", pos: [500, 40], widgets: { lora_name: "style/ink.safetensors" } }]);
       const id = await page.evaluate(() => window.app.graph.nodes.at(-1).id);
       await clickMenu(page, id, "ModelForge.ModelInfo", "Model info");
-      await expect(page.locator(".dfmi .tag.t3")).toHaveText(["anime", "ink", "lineart"]);
-      await expect(page.locator(".dfmi .stats .stat").first()).toHaveText("👍 2.8K");
-      await expect(page.locator(".dfmi .version")).toHaveText(["🆕 v3", "● v2"]);
+      await expect(page.locator(".dfmi .tags .tag")).toHaveText(["anime", "ink", "lineart"]);
+      await expect(page.locator(".dfmi .stat").first()).toHaveText("👍 2.8K");
+      await expect(page.locator(".dfmi .mine")).toHaveText("✓ v2");
+      await expect(page.locator(".dfmi .version")).toHaveText(["v3"]);
+      await expect(page.locator(".dfmi .update button.go")).toHaveText("Update to v3");
       await expect(page.locator(".dfmi")).toContainText("by inkmaker");
       await page.keyboard.press("Escape");
     });
 
-    test("Model info: ‹ › and the dots step through the example images, a chip, a prompt or a trigger word copies, the picture opens full size, Refresh asks Civitai again", async ({ page, request }) => {
+    test("Model info: ‹ › and the small pictures step through the example images, a setting, a prompt or a trigger word copies, the picture opens full size, Refresh asks Civitai again", async ({ page, request }) => {
       await lookUp(request, "loras", "style/ink.safetensors");
       const [lora] = await addNodes(page, [{ type: "LoraLoader", widgets: { lora_name: "style/ink.safetensors" } }]);
       await page.evaluate(() => { // The copies are recorded, not sent to the clipboard (which the browser may refuse).
@@ -804,17 +804,17 @@ for (const vue of [true, false]) {
       await expect(panel.locator(".count")).toHaveText("1 / 2"); // Ink has two example images: the first with how it was made.
       await panel.locator("button.next").click();
       await expect(panel.locator(".count")).toHaveText("2 / 2");
-      await expect(panel.locator(".stage .muted")).toHaveText("Civitai has no generation data for this image.");
+      await expect(panel.locator(".how .muted")).toHaveText("Civitai has no generation data for this image.");
       await panel.locator("button.prev").click();
       await expect(panel.locator(".count")).toHaveText("1 / 2");
-      await panel.locator(".dots span").nth(1).click();
+      await panel.locator(".thumbs button").nth(1).click();
       await expect(panel.locator(".count")).toHaveText("2 / 2");
-      await panel.locator(".dots span").nth(0).click();
+      await panel.locator(".thumbs button").nth(0).click();
       await expect(panel.locator(".count")).toHaveText("1 / 2");
-      await panel.locator(".chip", { hasText: "seed" }).click();
-      await panel.locator(".prompt", { hasText: "positive" }).click();
-      const word = await panel.locator(".words span").first().textContent();
-      await panel.locator(".words span").first().click();
+      await panel.locator(".chip", { hasText: "Seed" }).click();
+      await panel.locator(".prompt").first().click();
+      const word = await panel.locator(".words button").first().textContent();
+      await panel.locator(".words button").first().click();
       expect(await page.evaluate(() => window.copied)).toEqual(["3032258275", "Ink test prompt, 1girl", word]);
       const opened = page.context().waitForEvent("page");
       await panel.locator(".stage img").click(); // The first click on a picture that is not blurred opens it full size.
@@ -829,6 +829,28 @@ for (const vue of [true, false]) {
       await expect(panel).toHaveCount(0);
     });
 
+    test("Model info: the creator's description, and Update puts the newer version next to the file", async ({ page, request }) => {
+      const loras = (...parts) => basePath("models", "loras", ...parts);
+      expect((await lookUp(request, "loras", "style/ink.safetensors")).ok()).toBe(true);
+      try {
+        const [lora] = await addNodes(page, [{ type: "LoraLoader", widgets: { lora_name: "style/ink.safetensors" } }]);
+        const panel = page.locator(".dfmi"), here = /^v3 is here too: style[\\/]ink_v3\.safetensors$/;
+        await clickMenu(page, lora, "ModelForge.ModelInfo", "Model info");
+        await expect(panel.locator(".about .text")).toHaveText(["Bold ink lines.", "Softer edges."]); // Text only: what a script of the page would do isn't done.
+        await panel.locator("button", { hasText: "Update to v3" }).click();
+        await expect(panel.locator(".update")).toHaveText(here);
+        expect(fs.readFileSync(loras("style", "ink_v3.safetensors"), "utf8")).toBe("ink lora v3");
+        expect(fs.existsSync(loras("style", "ink.safetensors"))).toBe(true); // Yours stays, and the node keeps it.
+        expect(await widgetValue(page, lora, "lora_name")).toMatch(/style[\\/]ink\.safetensors/);
+        await page.keyboard.press("Escape");
+        await clickMenu(page, lora, "ModelForge.ModelInfo", "Model info"); // Opened again: not offered twice.
+        await expect(panel.locator(".update")).toHaveText(here);
+        await page.keyboard.press("Escape");
+      } finally {
+        await request.delete("/modelforge/models/file?kind=loras&file=style%2Fink_v3.safetensors");
+      }
+    });
+
     test("Model info: Use these settings puts an example image's prompts and settings into the workflow", async ({ page, request }) => {
       await lookUp(request, "loras", "style/ink.safetensors");
       const [lora, encode, negative, sampler, latent] = await addNodes(page, [
@@ -841,10 +863,9 @@ for (const vue of [true, false]) {
       await connect(page, encode, 0, sampler, "positive");
       await connect(page, negative, 0, sampler, "negative");
       await clickMenu(page, lora, "ModelForge.ModelInfo", "Model info");
-      const stage = page.locator(".dfmi .stage");
-      await stage.hover();
-      await stage.locator("button.use").click();
-      await expect(stage.locator(".applied")).toContainText("positive prompt in");
+      const how = page.locator(".dfmi .how");
+      await how.locator("button.use").click();
+      await expect(how.locator(".applied")).toContainText("positive prompt in");
       expect(await widgetValue(page, encode, "text")).toBe("Ink test prompt, 1girl");
       expect(await widgetValue(page, negative, "text")).toBe("lowres");
       expect(await Promise.all(["seed", "steps", "cfg", "sampler_name", "scheduler"].map((name) => widgetValue(page, sampler, name))))

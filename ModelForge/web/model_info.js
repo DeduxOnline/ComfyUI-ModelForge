@@ -1,13 +1,15 @@
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
-import { addStyleOnce, asking, element, openLink, safeURL } from "./dom.js";
+import { addStyleOnce, asking, background, element, openLink, safeURL } from "./dom.js";
 import { shouldBlur, videoPreview } from "./media.js";
-import { dateText, statsChips } from "./civitai_meta.js";
+import { dateText, statsChips, textPart } from "./civitai_meta.js";
+import { pollDownloads, startDownload, stopDownload, watchDownloads } from "./civitai.js";
 import { applySettings, settingsOf } from "./apply_settings.js";
 import { request, toast } from "./comfy.js";
 
 // "Model info" in the node menu, for every node with a model file picked in a list (Load Checkpoint, Load Diffusion Model, Load LoRA, Load VAE,
-// Load CLIP and the ModelForge loaders): a dialog like rgthree's LoRA info, with the file's sha256, what Civitai knows about it, and your own notes.
+// Load CLIP and other packs' loaders): what Civitai knows about the file (pictures and how they were made, versions and the update, the
+// description, tags), your own notes, and its sha256, in the look of the store (model_store.js).
 
 // Model kind of a widget, by its name, and whether its value looks like a model file.
 const KIND_BY_WIDGET = [
@@ -29,47 +31,60 @@ function modelWidgets(node) {
   return found;
 }
 
+const KIND_NAMES = { checkpoints: "Checkpoint", diffusion_models: "Diffusion model", loras: "LoRA", vae: "VAE", text_encoders: "Text encoder" };
+
 const STYLE = `
-.dfmi-back{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:10000;display:flex;align-items:center;justify-content:center}
-.dfmi{background:#353535;color:#ddd;border:1px solid #555;border-radius:10px;width:min(960px,94vw);max-height:92vh;overflow:auto;padding:18px 20px;font:14px system-ui,sans-serif;box-shadow:0 10px 40px #000a}
-.dfmi h2{margin:0 0 10px;font-size:22px;color:#fff}
-.dfmi .tags{margin-bottom:12px}.dfmi .tag{display:inline-block;padding:2px 8px;border-radius:5px;margin-right:6px;font-weight:600;font-size:13px}
-.dfmi .t1{background:#4b3565;color:#d9c8f0}.dfmi .t2{background:#35584a;color:#c8f0dc}
-.dfmi .t3{background:#3a3a3a;color:#ddd;text-transform:uppercase;font-size:12px}.dfmi .stats{display:inline-flex;gap:6px;margin-left:4px;vertical-align:middle}
-.dfmi .stat{background:#2a2a2a;border:1px solid #4a4a4a;border-radius:5px;padding:1px 7px;font-size:13px;font-weight:600}
-.dfmi .versions{display:flex;flex-wrap:wrap;gap:6px}.dfmi .version{display:inline-block;background:#2f2f2f;border:1px solid #555;border-radius:5px;padding:2px 8px;text-decoration:none;color:#ddd}
-.dfmi .version.mine{background:#1f5fa8;border-color:#3b82d0;color:#fff}.dfmi .version.newer{border-color:#6a9a6a;color:#bfe8bf}
-.dfmi table{width:100%;border-collapse:collapse;margin-bottom:14px}
-.dfmi td{border:1px solid #4a4a4a;padding:7px 10px;vertical-align:top}.dfmi td:first-child{width:170px;color:#bbb;white-space:nowrap}
-.dfmi a{color:#9cc8ff}.dfmi code{font-size:12px;word-break:break-all}
-.dfmi input,.dfmi textarea{width:100%;box-sizing:border-box;background:#262626;color:#eee;border:1px solid #555;border-radius:4px;padding:5px 7px;font:inherit}
-.dfmi textarea{min-height:52px;resize:vertical}
-.dfmi .slider{display:flex;align-items:center;gap:8px}.dfmi .slider>button{flex:none;width:42px;height:64px;padding:0;font-size:26px;line-height:1}
-.dfmi .stage{position:relative;flex:1;height:min(62vh,640px);background:#1e1e1e;border-radius:8px;overflow:hidden;display:flex;align-items:center;justify-content:center}
-.dfmi .stage img,.dfmi .stage video{max-width:100%;max-height:100%;object-fit:contain;display:block;cursor:zoom-in}
-.dfmi .blur{filter:blur(28px);cursor:pointer}.dfmi .count{text-align:center;color:#999;font-size:13px;margin-top:6px}
-.dfmi .dots{display:flex;justify-content:center;gap:5px;margin-top:6px;flex-wrap:wrap}.dfmi .dots span{width:8px;height:8px;border-radius:50%;background:#555;cursor:pointer}.dfmi .dots span.on{background:#ddd}
-.dfmi .meta{position:absolute;left:0;right:0;bottom:0;max-height:55%;overflow:auto;background:rgba(24,24,24,.92);padding:10px 12px;box-sizing:border-box;opacity:0;transition:opacity .15s;font-size:13px}
-.dfmi .stage:hover .meta,.dfmi .meta:focus-within{opacity:1}
-.dfmi .meta .chip{display:inline-block;border:1px solid #555;border-radius:5px;padding:2px 7px;margin:0 5px 5px 0;cursor:copy}.dfmi .meta .chip b{color:#999;font-weight:400;margin-right:5px}
-.dfmi .meta a.chip{cursor:pointer;color:#fff}.dfmi .meta .prompt{border:1px solid #4a4a4a;border-radius:5px;padding:6px 8px;margin-top:4px;white-space:pre-wrap;word-break:break-word;cursor:copy}
-.dfmi .meta .prompt b{color:#999;font-weight:400;margin-right:5px}
-.dfmi .meta button.use{background:#24402a;border-color:#4a7a4a;color:#d6f5dc;padding:3px 10px;margin:0 5px 5px 0;font-size:13px}.dfmi .meta .applied{color:#9c9;margin-top:4px;white-space:pre-wrap}
-.dfmi .row{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
-.dfmi button{background:#222;color:#eee;border:1px solid #666;border-radius:6px;padding:7px 16px;cursor:pointer;font:inherit}
-.dfmi button:hover{background:#2c2c2c}.dfmi .muted{color:#999}.dfmi .words span{display:inline-block;background:#262626;border:1px solid #555;border-radius:4px;padding:1px 6px;margin:0 4px 4px 0;cursor:copy}
+.dfmi-back{position:fixed;inset:0;background:rgb(0 0 0/.6);z-index:10000;display:flex;align-items:center;justify-content:center}
+.dfmi{--dfmi-fg:var(--fg-color,#fff);--dfmi-muted:color-mix(in srgb,var(--descrip-text,#999) 80%,var(--dfmi-fg));--dfmi-line:var(--border-color,#4e4e4e);--dfmi-field:var(--comfy-input-bg,#222);--dfmi-go:var(--primary-background,#0b8ce9);
+  --dfmi-full:color-mix(in srgb,var(--dfmi-go) 78%,#000);--dfmi-on:color-mix(in srgb,var(--dfmi-go) 35%,var(--dfmi-field));--dfmi-link:color-mix(in srgb,var(--dfmi-go) 55%,var(--dfmi-fg));--dfmi-card:color-mix(in srgb,var(--comfy-menu-bg,#353535) 70%,var(--dfmi-field));
+  background:var(--comfy-menu-bg,#353535);color:var(--dfmi-fg);border:1px solid var(--dfmi-line);border-radius:10px;width:min(1180px,95vw);max-height:94vh;display:flex;flex-direction:column;overflow:hidden;
+  font:14px/1.45 var(--font-inter,Inter,sans-serif);box-shadow:0 10px 40px rgb(0 0 0/.6);box-sizing:border-box}
+.dfmi *{scrollbar-width:thin;scrollbar-color:var(--dfmi-line) transparent}.dfmi :focus-visible{outline:2px solid var(--dfmi-link);outline-offset:1px}
+.dfmi h2{margin:0;font-size:30px;line-height:1.15;letter-spacing:-.01em;overflow-wrap:anywhere}.dfmi h3{margin:0;font-size:17px}.dfmi a{color:var(--dfmi-link)}.dfmi a:hover{color:var(--dfmi-fg)}.dfmi .muted{color:var(--dfmi-muted);font-size:13px;overflow-wrap:anywhere}
+.dfmi button,.dfmi a.button{background:var(--dfmi-field);color:inherit;border:1px solid var(--dfmi-line);border-radius:6px;padding:5px 14px;min-height:34px;box-sizing:border-box;cursor:pointer;font:inherit;text-decoration:none}.dfmi button:hover,.dfmi a.button:hover{border-color:var(--dfmi-fg)}
+.dfmi button.go{background:var(--dfmi-full);border-color:var(--dfmi-full);color:#fff;font-weight:600;min-height:42px}.dfmi button.go:hover{border-color:var(--dfmi-fg)}.dfmi button.use{border-color:var(--dfmi-go);min-height:42px}
+.dfmi button:is(.fold,.text~button){background:none;border:0;padding:0;color:var(--dfmi-link);font-size:13px;align-self:flex-start}.dfmi button:is(.fold,.text~button):hover{color:var(--dfmi-fg)}
+.dfmi a.button{display:inline-flex;align-items:center}.dfmi .bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 24px;border-bottom:1px solid var(--dfmi-line)}.dfmi .bar .name{flex:1 1 100px;color:var(--dfmi-muted)}
+.dfmi .content{overflow:auto;min-height:0;padding:22px 24px 32px;display:flex;flex-direction:column;gap:24px}.dfmi .head{display:flex;flex-direction:column;gap:10px}
+.dfmi .facts{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;color:var(--dfmi-muted)}.dfmi .tag{border-radius:16px;padding:3px 12px;font-size:13px;background:var(--dfmi-field);border:1px solid var(--dfmi-line)}.dfmi .tag.type{background:var(--dfmi-on);border-color:transparent;color:var(--dfmi-fg);font-weight:600}
+.dfmi .columns{display:flex;flex-wrap:wrap;gap:28px;align-items:flex-start}.dfmi .main{flex:999 1 560px;min-width:0;display:flex;flex-direction:column;gap:30px}.dfmi .side{flex:1 1 300px;min-width:0;display:flex;flex-direction:column;gap:16px}
+.dfmi section{display:flex;flex-direction:column;gap:12px;min-width:0}.dfmi section.card{padding:16px;background:var(--dfmi-card);border:1px solid var(--dfmi-line);border-radius:10px}.dfmi .title{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}.dfmi .title h3{flex:0 1 auto}
+.dfmi .pictures{display:flex;flex-wrap:wrap;gap:20px}.dfmi :is(.stage,.how){height:min(480px,60vh);min-width:0;box-sizing:border-box}
+.dfmi .stage{flex:1 1 320px;position:relative;background:var(--dfmi-field);border-radius:10px;overflow:hidden}.dfmi .stage .place{height:100%;display:flex;align-items:center;justify-content:center}
+.dfmi .place :is(img,video){max-width:100%;max-height:100%;object-fit:contain;display:block;cursor:zoom-in}.dfmi .blur{filter:blur(28px);cursor:pointer!important}
+.dfmi .stage button:is(.prev,.next){position:absolute;top:calc(50% - 22px);width:44px;height:44px;padding:0;border-radius:50%;font-size:24px;line-height:1;background:color-mix(in srgb,var(--comfy-menu-bg,#353535) 82%,transparent)}.dfmi .stage .prev{left:10px}.dfmi .stage .next{right:10px}
+.dfmi .count{position:absolute;right:10px;bottom:10px;padding:2px 9px;border-radius:4px;font-size:13px;background:color-mix(in srgb,var(--comfy-menu-bg,#353535) 88%,transparent)}
+.dfmi .how{flex:1 1 280px;display:flex;flex-direction:column;gap:12px}.dfmi .made{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:12px}.dfmi .made>*{flex:none}.dfmi .applied{white-space:pre-wrap;max-height:110px;overflow:auto;flex:none}.dfmi .applied:empty{display:none}
+.dfmi dl{margin:0}.dfmi dd{margin:0;min-width:0;overflow-wrap:anywhere}.dfmi dt{color:var(--dfmi-muted);font-size:13px}.dfmi .settings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px}.dfmi :is(.settings>div,.prompt){cursor:copy}.dfmi .prompt dd{white-space:pre-wrap}
+.dfmi .copied:is(button)::after,.dfmi .copied dd::after{content:" ✓";color:var(--dfmi-link)}
+.dfmi .thumbs{display:flex;flex-wrap:wrap;gap:10px}.dfmi .thumbs button{width:72px;height:72px;padding:0;border-width:2px;border-radius:8px;overflow:hidden}.dfmi .thumbs button.on{border-color:var(--dfmi-go)}.dfmi .thumbs :is(img,video){width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}.dfmi .thumbs .blur{filter:blur(10px)}
+.dfmi .fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(max(280px,40%),100%),1fr));gap:14px 20px}.dfmi label{display:flex;flex-direction:column;gap:5px;color:var(--dfmi-muted);font-size:13px}
+.dfmi :is(input,textarea){width:100%;box-sizing:border-box;background:var(--dfmi-field);color:var(--input-text,#ddd);border:1px solid var(--dfmi-line);border-radius:6px;padding:8px 10px;font:14px/1.45 var(--font-inter,Inter,sans-serif)}.dfmi textarea{min-height:78px;resize:vertical}
+.dfmi .about{border-top:1px solid var(--dfmi-line);padding-top:24px;display:flex;flex-direction:column;gap:24px}.dfmi .text{white-space:pre-line;line-height:1.6;overflow-wrap:anywhere;max-width:720px}.dfmi .text.short{display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden}
+.dfmi .file dl{display:flex;flex-direction:column;gap:6px;font-size:13px}.dfmi .file dl>div{display:flex;gap:12px}.dfmi .file dt{flex:0 0 88px}.dfmi .file .path{font-weight:600;overflow-wrap:anywhere}.dfmi code{font-size:12px}
+.dfmi .actions{display:flex;flex-wrap:wrap;gap:8px}.dfmi .actions button{flex:1 1 110px}.dfmi .words{display:flex;flex-wrap:wrap;gap:4px}.dfmi .words button{padding:1px 8px;min-height:26px;font-size:13px;cursor:copy}
+.dfmi .mine{font-weight:600;overflow-wrap:anywhere}.dfmi .update{display:flex;flex-direction:column;gap:10px}.dfmi .update:empty{display:none}.dfmi .update .row{display:flex;gap:10px;align-items:center;min-height:42px}.dfmi .update progress{flex:1;min-width:50px;accent-color:var(--dfmi-go)}
+.dfmi .others{border-top:1px solid var(--dfmi-line);padding-top:10px;display:flex;flex-direction:column;gap:4px}.dfmi .versions{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px}.dfmi .tags{display:flex;flex-wrap:wrap;gap:8px}
 `;
-const addStyle = () => addStyleOnce("dfmi-style", STYLE);
+
+const part = (title, ...content) => element("section", {}, element("h3", {}, title), ...content);
+const note = (text) => element("div", { class: "muted" }, text);
+const link = (text, href, attributes = {}) => element("a", { href, target: "_blank", rel: "noopener", ...attributes }, text);
+const sizeOf = (bytes) => (bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(2)} GB` : `${(bytes / 1024 ** 2).toFixed(1)} MB`);
+const barOf = (close, ...actions) => element("div", { class: "bar" }, element("span", { class: "name" }, "Model info"), ...actions,
+  element("button", { class: "close", title: "Close (Esc)", "aria-label": "Close", onclick: close }, "✕"));
 
 async function openModelInfo(kind, file) {
-  addStyle();
-  const panel = element("div", { class: "dfmi" }, element("h2", {}, file), element("p", { class: "muted" }, "Computing the sha256 and asking Civitai… a large model takes a few seconds the first time."));
+  addStyleOnce("dfmi-style", STYLE);
+  const panel = element("div", { class: "dfmi" });
   const back = element("div", { class: "dfmi-back", onclick: (event) => event.target === back && close() }, panel);
   const onKey = (event) => !asking() && event.key === "Escape" && close();
   function close() {
     back.remove();
     document.removeEventListener("keydown", onKey);
   }
+  const tell = (text) => panel.replaceChildren(barOf(close), element("div", { class: "content" }, element("h2", {}, file), note(text)));
+  tell("Computing the sha256 and asking Civitai… a large model takes a few seconds the first time.");
   document.addEventListener("keydown", onKey);
   document.body.append(back);
   // No time limit: hashing a big file on a slow disk takes minutes, and ComfyUI gives up on an answer after one otherwise.
@@ -77,97 +92,182 @@ async function openModelInfo(kind, file) {
   try {
     render(panel, await load(false), close, load);
   } catch (error) {
-    panel.replaceChildren(element("h2", {}, file), element("p", {}, `Could not read the model info: ${error.message}`), element("div", { class: "row" }, element("button", { onclick: close }, "Close")));
+    tell(`Could not read the model info: ${error.message}`);
   }
 }
 
-// Civitai's example images one at a time: ‹ › (or the arrow keys, or the dots), and how the image was made over it on hover (the prompts and
-// settings from Civitai; click one to copy it). R-rated and up start blurred: the first click reveals, the next opens the full size.
-const META_CHIPS = [["seed", "seed"], ["steps", "steps"], ["cfgScale", "cfg"], ["sampler", "sampler"], ["Schedule type", "schedule"], ["scheduler", "scheduler"],
-  ["Clip skip", "clip skip"], ["Denoising strength", "denoise"], ["Size", "size"], ["Model", "model"], ["VAE", "vae"]];
-const copy = (text) => navigator.clipboard?.writeText(String(text));
-function metaPanel(image) {
-  const meta = image.meta ?? {};
-  const chips = META_CHIPS.filter(([key]) => meta[key] != null).map(([key, label]) =>
-    element("span", { class: "chip", title: "Click to copy", onclick: () => copy(meta[key]) }, element("b", {}, label), String(meta[key])));
-  const prompts = [["prompt", "positive"], ["negativePrompt", "negative"]].filter(([key]) => meta[key]).map(([key, label]) =>
-    element("div", { class: "prompt", title: "Click to copy", onclick: () => copy(meta[key]) }, element("b", {}, label), meta[key]));
-  const link = image.page ? [element("a", { class: "chip", href: image.page, target: "_blank", rel: "noopener" }, "civitai 🔗")] : [];
-  const result = element("div", { class: "applied" });
-  const settings = settingsOf(meta);
-  const use = Object.keys(settings).length ? [element("button", { class: "use", title: "Put this image's prompts, seed, steps, CFG, sampler, scheduler and size into the workflow",
-    onclick: () => {
-      const { done, skipped } = applySettings(settings);
-      result.textContent = [done.length ? `Set: ${done.join("; ")}.` : "Nothing in the workflow to put them in.", skipped.length ? `Not set: ${skipped.join("; ")}.` : ""].filter(Boolean).join("\n");
-    } }, "⤵ Use these settings")] : [];
-  const none = chips.length || prompts.length ? []
-    : [element("span", { class: "muted" }, image.hasMeta !== false ? "Refresh from Civitai to see how this image was made." : "Civitai has no generation data for this image.")];
-  return element("div", { class: "meta" }, element("div", {}, ...use, ...link, ...chips, ...none), ...prompts, result);
+// Copies a text; what was clicked gets a ✓ for a moment.
+async function copy(node, text) {
+  try {
+    await navigator.clipboard.writeText(String(text)); // No clipboard at all on a page that isn't https or this computer's.
+  } catch {
+    return toast("warn", "Model info", "The browser did not allow copying.");
+  }
+  node.classList.add("copied");
+  setTimeout(() => node.classList.remove("copied"), 1200);
 }
-function slider(images) {
-  if (!images.length) return element("div");
+const copyOnClick = (text) => ({ title: "Click to copy", onclick: (event) => background(copy(event.currentTarget, text)) });
+// The first ones of a long list; a button shows the rest.
+function few(count, className, nodes) {
+  const box = element("div", { class: className }, ...nodes), rest = nodes.slice(count);
+  if (!rest.length) return [box];
+  let hidden = false;
+  const toggle = element("button", { class: "fold", onclick: () => fold() });
+  const fold = () => {
+    hidden = !hidden;
+    for (const node of rest) node.style.display = hidden ? "none" : "";
+    toggle.textContent = hidden ? `${rest.length} more` : "Show fewer";
+  };
+  fold();
+  return [box, toggle];
+}
+
+// Civitai's example images one at a time: ‹ › (or the arrow keys, or the small pictures), and beside it how it was made (the prompts and settings
+// from Civitai; click one to copy it). R-rated and up start blurred: the first click reveals, the next opens the full size.
+const SETTINGS = [["sampler", "Sampler"], ["Schedule type", "Schedule"], ["scheduler", "Scheduler"], ["steps", "Steps"], ["cfgScale", "CFG"], ["seed", "Seed"], ["Size", "Size"],
+  ["Clip skip", "Clip skip"], ["Denoising strength", "Denoise"], ["Model", "Model"], ["VAE", "VAE"]];
+function howMade(image) {
+  const meta = image.meta ?? {};
+  const rows = SETTINGS.filter(([key]) => meta[key] != null).map(([key, label]) =>
+    element("div", { class: "chip", ...copyOnClick(meta[key]) }, element("dt", {}, label), element("dd", {}, String(meta[key]))));
+  const prompts = [["prompt", "Prompt"], ["negativePrompt", "Negative"]].filter(([key]) => meta[key]).map(([key, label]) =>
+    element("dl", { class: "prompt", ...copyOnClick(meta[key]) }, element("dt", {}, label), element("dd", {}, meta[key])));
+  const nothing = image.hasMeta !== false ? "Refresh from Civitai to see how this image was made." : "Civitai has no generation data for this image.";
+  const result = element("div", { class: "applied muted", role: "status" });
+  const settings = settingsOf(meta);
+  const use = element("button", { class: "use", title: "Put this image's prompts, seed, steps, CFG, sampler, scheduler and size into the workflow", onclick: () => {
+    const { done, skipped } = applySettings(settings);
+    result.textContent = [done.length ? `Set: ${done.join("; ")}.` : "Nothing in the workflow to put them in.", skipped.length ? `Not set: ${skipped.join("; ")}.` : ""].filter(Boolean).join("\n");
+  } }, "Use these settings");
+  return [element("div", { class: "title" }, element("h3", {}, "How this picture was made"), ...(image.page ? [link("Its page ↗", image.page)] : [])),
+    element("div", { class: "made" }, ...(rows.length ? [element("dl", { class: "settings" }, ...rows)] : []), ...prompts, ...(rows.length || prompts.length ? [] : [note(nothing)])),
+    ...(Object.keys(settings).length ? [use, result] : [])];
+}
+function pictures(images) {
+  if (!images.length) return [];
   let index = 0;
-  const stage = element("div", { class: "stage" });
-  const count = element("div", { class: "count" });
-  const dots = element("div", { class: "dots" });
-  const revealed = new Set();
+  const revealed = new Set(), several = images.length > 1;
+  const blurred = (at) => shouldBlur(images[at]) && !revealed.has(at); // Civitai's R and up: blurred until clicked (Blur NSFW).
+  const place = element("div", { class: "place" }), count = element("span", { class: "count" }), how = element("div", { class: "how" });
+  const thumbs = several ? images.map((image, at) => element("button", { title: `Picture ${at + 1}`, onclick: () => show(at) },
+    image.type === "video" ? element("video", { src: image.url, preload: "metadata", tabindex: "-1" }) : element("img", { src: image.url, alt: "", loading: "lazy" }))) : [];
+  const markThumbs = () => thumbs.forEach((thumb, at) => {
+    thumb.classList.toggle("on", at === index);
+    thumb.firstChild.classList.toggle("blur", blurred(at));
+  });
   function show(next) {
     index = (next + images.length) % images.length;
-    const image = images[index];
-    const large = image.full ? image.full.replace("/original=true/", "/width=1200/") : image.url; // Big enough for the slider, smaller than the original.
+    const at = index, image = images[at];
+    const large = image.full ? image.full.replace("/original=true/", "/width=1200/") : image.url; // Big enough for the window, smaller than the original.
     const video = image.type === "video" ? videoPreview(large) : null; // A video waits for ▶.
     const media = video ? video.video : element("img", { src: large });
     media.title = "Click to open the full size";
-    if (shouldBlur(image) && !revealed.has(index)) media.classList.add("blur"); // Civitai's R and up: blurred until clicked (Blur NSFW).
+    media.classList.toggle("blur", blurred(at));
     media.addEventListener("click", () => {
-      if (media.classList.contains("blur")) media.classList.remove("blur"), revealed.add(index);
-      else openLink(image.full || image.url);
+      if (!media.classList.contains("blur")) return openLink(image.full || image.url);
+      media.classList.remove("blur");
+      revealed.add(at);
+      markThumbs();
     });
     media.addEventListener("error", () => { if (media.src !== image.url) media.src = safeURL(image.url); }, { once: true }); // The small copy instead.
-    stage.replaceChildren(video ? video.wrapper : media, metaPanel(image));
-    count.textContent = `${index + 1} / ${images.length}`;
-    dots.replaceChildren(...images.map((_, dot) => element("span", { class: dot === index ? "on" : "", onclick: () => show(dot) })));
+    place.replaceChildren(video ? video.wrapper : media);
+    how.replaceChildren(...howMade(image));
+    count.textContent = `${at + 1} / ${images.length}`;
+    markThumbs();
   }
   const onKey = (event) => {
-    if (!stage.isConnected) return document.removeEventListener("keydown", onKey, true); // Closed, or drawn again (Refresh).
+    if (!place.isConnected) return document.removeEventListener("keydown", onKey, true); // Closed, or drawn again (Refresh).
     if (asking() || event.key !== "ArrowLeft" && event.key !== "ArrowRight" || event.target.closest?.("input, textarea")) return;
     event.preventDefault();
     show(index + (event.key === "ArrowRight" ? 1 : -1));
   };
   document.addEventListener("keydown", onKey, true);
   show(0);
-  const arrows = images.length > 1;
-  return element("div", { class: "gallery" },
-    element("div", { class: "slider" }, ...(arrows ? [element("button", { class: "prev", title: "Previous image (←)", onclick: () => show(index - 1) }, "‹")] : []),
-      stage, ...(arrows ? [element("button", { class: "next", title: "Next image (→)", onclick: () => show(index + 1) }, "›")] : [])),
-    count, ...(arrows ? [dots] : []));
+  const arrows = several ? [element("button", { class: "prev", title: "Previous picture (←)", onclick: () => show(index - 1) }, "‹"),
+    element("button", { class: "next", title: "Next picture (→)", onclick: () => show(index + 1) }, "›")] : [];
+  return [element("section", { "aria-label": "Example pictures" }, element("div", { class: "pictures" }, element("div", { class: "stage" }, place, ...arrows, count), how),
+    ...(several ? [element("div", { class: "thumbs" }, ...thumbs)] : []))];
 }
 
-// The model's versions on Civitai, newest first: yours marked, a newer one than yours marked new; each opens its page.
-const VERSION_STATES = { mine: { className: "mine", title: "Your version", mark: "● " }, newer: { className: "newer", title: "Newer than yours", mark: "🆕 " },
-  other: { className: "", title: "", mark: "" } };
-// The model size a version is for, from its name, as model_info.model_size: Anima 2B and 2.9B share a base model on Civitai.
-const UNDOTTED = { 29: "2.9", 38: "3.8" };
-export function modelSize(name) {
-  const size = /(?<![vV\d.])(\d[._]?\d)\s*B(?![A-Za-z])/.exec(String(name ?? ""))?.[1] ?? "";
-  return UNDOTTED[size] ?? size.replace("_", ".");
+// The newer version (model_info.newer_version) and its download next to your file, as the store's Update. One that is here already is only named,
+// and a download that runs already (from the store, a browser) is shown.
+function updateOf({ kind, file, newer }) {
+  const box = element("div", { class: "update" });
+  if (!newer) return box;
+  if (kind === "text_encoders") { // Civitai has no type for them, so they aren't downloaded here.
+    box.append(link(`${newer.name} is out ↗`, newer.url));
+    return box;
+  }
+  let running = null;
+  const progress = element("progress", { max: 100, "aria-label": `Download of ${newer.name}` }), percent = element("span");
+  const row = element("div", { class: "row" }, progress, percent, element("button", { onclick: () => running && background(stopDownload(running)) }, "Stop"));
+  const offer = (text = "Goes next to your file, which stays.") => box.replaceChildren(element("button", { class: "go", onclick: () => background(start()) }, `Update to ${newer.name}`), note(text));
+  const isHere = (name) => box.replaceChildren(note(`${newer.name} is here too: ${name}`));
+  function showProgress(job) {
+    if (!row.isConnected) box.replaceChildren(row);
+    const done = job?.total ? Math.min(100, Math.floor((100 * job.done) / job.total)) : null;
+    if (done === null) progress.removeAttribute("value");
+    else progress.value = done;
+    percent.textContent = done === null ? "" : `${done}%`;
+  }
+  async function start() {
+    showProgress();
+    try {
+      running = await startDownload(kind, newer.id, file.split(/[\\/]/).slice(0, -1).join("/"));
+    } catch (error) {
+      offer(error.message);
+    }
+  }
+  const stopWatching = watchDownloads((jobs) => {
+    if (!box.isConnected) return stopWatching(); // Closed, or drawn again (Refresh).
+    const job = jobs.find((item) => (running ? item.id === running.id : item.status === "downloading" && item.kind === kind && item.version_id === newer.id));
+    if (!job && !running) return;
+    running = job?.status === "downloading" ? job : null;
+    if (running) showProgress(job);
+    else if (job?.status === "done") isHere(job.file);
+    else offer(job?.error || undefined); // Failed, or stopped.
+  });
+  async function look() {
+    let other = null;
+    try {
+      other = (await request(`/modelforge/model-browser?kind=${kind}`)).files.find((entry) => entry.version_id === newer.id);
+    } catch { /* Offered all the same: the server refuses what can't be. */ }
+    if (other) return isHere(other.file);
+    offer();
+    await pollDownloads();
+  }
+  background(look());
+  return box;
 }
-function versionList(civitai) {
-  const mine = civitai.versions.find((version) => version.id === civitai.version_id);
-  const sizes = ["", modelSize(mine?.name)]; // As model_info.newer_version: a version that names no size can be for yours.
-  return element("div", { class: "versions" }, ...civitai.versions.map((version) => {
-    let state = VERSION_STATES.other;
-    if (version.id === civitai.version_id) state = VERSION_STATES.mine;
-    else if (mine && version.base_model === mine.base_model && sizes.includes(modelSize(version.name)) && version.published > mine.published) state = VERSION_STATES.newer;
-    return element("a", { class: `version ${state.className}`, href: `https://civitai.com/models/${civitai.model_id}?modelVersionId=${version.id}`,
-      target: "_blank", rel: "noopener", title: [state.title, version.base_model, dateText(version.published)].filter(Boolean).join(" · ") },
-    `${state.mark}${version.name}`);
-  }));
+// Your version, its update, and the model's other versions on Civitai, newest first; each opens its page.
+function versionPart(info) {
+  const { civitai } = info;
+  const others = (civitai.versions ?? []).filter((version) => version.id !== civitai.version_id).map((version) =>
+    link(version.name, `https://civitai.com/models/${civitai.model_id}?modelVersionId=${version.id}`, { class: "version", title: [version.base_model, dateText(version.published)].filter(Boolean).join(" · ") }));
+  const box = part("Version", element("div", {}, element("div", { class: "mine" }, `✓ ${civitai.version_name}`), note("The one you have")), updateOf(info),
+    ...(others.length ? [element("div", { class: "others" }, note("Also on Civitai"), ...few(6, "versions", others))] : []));
+  box.classList.add("card");
+  return box;
 }
-function render(panel, info, close, load) {
-  const civitai = info.civitai ?? {};
-  const user = info.user ?? {};
-  const title = user.name || (civitai.found ? `${civitai.model_name} - ${civitai.version_name}` : info.file);
+function filePart({ file, size, sha256, civitai = {} }) {
+  const words = civitai.trigger_words ?? [], hash = String(sha256 ?? "");
+  const triggers = words.length ? element("div", { class: "words" }, ...words.map((word) => element("button", copyOnClick(word), word))) : "none on Civitai";
+  const rows = [["Size", sizeOf(size)], ...(civitai.found ? [["Base model", civitai.base_model || "—"], ["Triggers", triggers]] : []),
+    ["sha256", element("code", { title: hash }, `${hash.slice(0, 12)}…${hash.slice(-8)}`)]];
+  const box = part("File", element("div", { class: "path" }, file), element("dl", {}, ...rows.map(([label, value]) => element("div", {}, element("dt", {}, label), element("dd", {}, value)))),
+    element("div", { class: "actions" }, element("button", { ...copyOnClick(file), title: "Copy the file name" }, "Copy name"), element("button", { ...copyOnClick(hash), title: "Copy the sha256" }, "Copy hash")));
+  box.classList.add("card", "file");
+  return box;
+}
+// What the creator wrote: about the model, and what's new in your version. Info saved before the description was kept has none yet.
+function aboutParts(civitai) {
+  const mine = civitai.versions?.find((version) => version.id === civitai.version_id);
+  const about = civitai.versions && civitai.description === undefined ? [part("About this model", note("Refresh from Civitai to read the description."))] : textPart("About this model", civitai.description);
+  const parts = [...about, ...textPart(`New in ${civitai.version_name}`, civitai.version_notes || mine?.notes)];
+  return parts.length ? [element("div", { class: "about" }, ...parts)] : [];
+}
+// Your own fields, saved as you type.
+function notesPart(info, name) {
   let saveTimer = null;
   const fields = {};
   const save = () => {
@@ -183,44 +283,38 @@ function render(panel, info, close, load) {
       }
     }, 400);
   };
-  const edit = (key, placeholder, multiline) => {
-    const input = element(multiline ? "textarea" : "input", { placeholder, oninput: save });
-    input.value = user[key] ?? "";
-    fields[key] = input;
-    return input;
+  const edit = (key, label, placeholder, tag = "input") => {
+    fields[key] = element(tag, { placeholder, oninput: save });
+    fields[key].value = info.user?.[key] ?? "";
+    return element("label", {}, label, fields[key]);
   };
-  const words = element("div", { class: "words" }, ...(civitai.trigger_words ?? []).map((word) =>
-    element("span", { title: "Click to copy", onclick: () => navigator.clipboard?.writeText(word) }, word)));
-  const civitaiCell = civitai.found
-    ? element("a", { href: civitai.url, target: "_blank", rel: "noopener" }, "View on Civitai")
-    : element("span", { class: "muted" }, civitai.error ? `Civitai could not be reached: ${civitai.error}` : "Not found on Civitai (a private, merged or renamed-and-edited file).");
-  const rows = [
-    ["File", element("code", {}, info.file)],
-    ["Hash (sha256)", element("code", {}, info.sha256)],
-    ["Size", info.size >= 1024 ** 3 ? `${(info.size / 1024 ** 3).toFixed(2)} GB` : `${(info.size / 1024 ** 2).toFixed(1)} MB`],
-    ["Civitai", civitaiCell],
-    ...(info.not_refreshed ? [["Not updated", element("span", { class: "muted" }, `${info.not_refreshed} What was known is kept.`)]] : []),
-    ...(civitai.found ? [["Base model", civitai.base_model ?? "—"], ["Civitai trigger words", civitai.trigger_words?.length ? words : element("span", { class: "muted" }, "none")]] : []),
-    ...(civitai.found && civitai.versions?.length ? [["Versions", versionList(civitai)]] : []),
-    ...(civitai.found && (civitai.creator || civitai.updated) ? [["Creator, updated", [civitai.creator && `by ${civitai.creator}`, civitai.updated && `updated ${dateText(civitai.updated)}`].filter(Boolean).join(" · ")]] : []),
-    ["Name", edit("name", civitai.found ? `${civitai.model_name} - ${civitai.version_name}` : "Your name for this model")],
-    ["Trigger words", edit("trigger_words", "Words to put in the prompt")],
-    ["Recommended settings", edit("settings", "Steps, CFG, sampler, scheduler, resolution…", true)],
-    ["Notes", edit("notes", "Anything to remember about this model", true)],
-  ];
-  const images = slider(civitai.images ?? []);
+  return element("section", {}, element("div", { class: "title" }, element("h3", {}, "Your notes"), element("span", { class: "muted" }, "Saved as you type")), element("div", { class: "fields" },
+    edit("name", "Name", name || "Your name for this model"), edit("trigger_words", "Trigger words", "Words to put in the prompt"),
+    edit("settings", "Recommended settings", "Steps, CFG, sampler, scheduler, resolution…", "textarea"), edit("notes", "Notes", "Anything to remember about this model", "textarea")));
+}
+function headOf(info, name) {
+  const { civitai = {}, user = {} } = info;
+  const type = (civitai.found && civitai.type) || KIND_NAMES[info.kind];
+  const unknown = civitai.error ? `Civitai could not be reached: ${civitai.error}` : "Not on Civitai: a private, merged or edited file. Your notes are kept with it all the same.";
+  const facts = civitai.found ? [user.name && name, civitai.creator && `by ${civitai.creator}`, civitai.updated && `updated ${dateText(civitai.updated)}`].filter(Boolean) : [unknown];
+  return element("div", { class: "head" }, element("h2", {}, user.name || (civitai.found && civitai.model_name) || info.file.split(/[\\/]/).pop().replace(/\.[^.]+$/, "")),
+    element("div", { class: "facts" }, element("span", { class: "tag type" }, civitai.found && civitai.base_model ? `${type} for ${civitai.base_model}` : type),
+      ...facts.map((fact) => element("span", {}, fact)), ...(civitai.found ? statsChips(civitai.stats) : [])),
+    ...(info.not_refreshed ? [note(`Not updated: ${info.not_refreshed} What was known is kept.`)] : []));
+}
+function render(panel, info, close, load) {
+  const civitai = info.civitai ?? {}, tags = (civitai.found && civitai.tags) || [];
+  const name = civitai.found ? `${civitai.model_name} - ${civitai.version_name}` : "";
   const refresh = element("button", { onclick: async () => {
     refresh.textContent = "Asking Civitai…";
     try { render(panel, await load(true), close, load); } catch (error) { refresh.textContent = `Failed: ${error.message}`; }
-  } }, "Refresh from Civitai");
+  } }, civitai.found ? "Refresh from Civitai" : "Ask Civitai again");
   panel.replaceChildren(
-    element("h2", {}, title),
-    element("div", { class: "tags" }, element("span", { class: "tag t1" }, civitai.type ?? info.kind), ...(civitai.base_model ? [element("span", { class: "tag t2" }, civitai.base_model)] : []),
-      ...(civitai.found ? (civitai.tags ?? []).map((tag) => element("span", { class: "tag t3" }, tag)) : []),
-      ...(civitai.found && civitai.stats ? [element("span", { class: "stats" }, ...statsChips(civitai.stats))] : [])),
-    element("table", {}, ...rows.map(([label, value]) => element("tr", {}, element("td", {}, label), element("td", {}, value)))),
-    images,
-    element("div", { class: "row" }, refresh, element("button", { onclick: close }, "Close")),
+    barOf(close, refresh, ...(civitai.found ? [link("Open on Civitai ↗", civitai.url, { class: "button" })] : [])),
+    element("div", { class: "content" }, headOf(info, name), element("div", { class: "columns" },
+      element("div", { class: "main" }, ...pictures(civitai.images ?? []), notesPart(info, name), ...(civitai.found ? aboutParts(civitai) : [])),
+      element("div", { class: "side" }, ...(civitai.found ? [versionPart(info)] : []), filePart(info),
+        ...(tags.length ? [part("Tags", ...few(6, "tags", tags.map((tag) => element("span", { class: "tag" }, tag))))] : [])))),
   );
 }
 

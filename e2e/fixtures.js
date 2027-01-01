@@ -37,7 +37,7 @@ const MODELS = {
 const sha256 = (text) => crypto.createHash("sha256").update(text).digest("hex");
 const CIVITAI = Object.fromEntries(Object.values(MODELS).filter((model) => model.civitai).map(({ content, civitai }, index) => [sha256(content), {
   id: 100 + index, modelId: 10 + index, name: civitai.version, baseModel: civitai.base, trainedWords: civitai.words,
-  model: { name: civitai.model, type: "LORA" },
+  model: { name: civitai.model, type: "LORA" }, description: "<p>Softer edges.</p>",
   images: [ // How the first image was made (Civitai's meta, shown over it in Model info); the second has none.
     { url: `http://127.0.0.1:${CIVITAI_PORT}/image/original=true/${700 + index}.png`, type: "image", nsfwLevel: 1, width: 8, height: 8, hasMeta: true,
       meta: { prompt: `${civitai.model} test prompt, 1girl`, negativePrompt: "lowres", seed: 3032258275, steps: 30, cfgScale: 4, sampler: "Euler a", Model: "e2e_base", hashes: { model: "x" } } },
@@ -74,6 +74,7 @@ const CIVITAI_MODELS = [
 const glow = Object.values(CIVITAI).find((version) => version.model.name === "Glow");
 const CIVITAI_PAGES = {
   [ink[1].modelId]: { id: ink[1].modelId, name: "Ink", type: "LORA", tags: ["anime", "ink", "lineart"], creator: { username: "inkmaker" },
+    description: "<p>Bold <b>ink</b> lines.</p><script>window.hacked = 1</script>",
     stats: { downloadCount: 71087, thumbsUpCount: 2770, thumbsDownCount: 2, commentCount: 0, tippedAmountCount: 920 },
     modelVersions: [{ id: 199, name: "v3", baseModel: "Illustrious", publishedAt: "2026-05-26T18:39:52.929Z", stats: { downloadCount: 52275 } },
       { id: ink[1].id, name: "v2", baseModel: "Illustrious", publishedAt: "2026-04-20T22:36:19.392Z", stats: { downloadCount: 18812 } }] },

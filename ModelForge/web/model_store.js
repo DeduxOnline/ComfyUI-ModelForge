@@ -2,6 +2,7 @@ import { app } from "../../scripts/app.js";
 import { addStyleOnce, askConfirm, asking, askText, background, element, openLink } from "./dom.js";
 import { sizeSlider } from "./card_size.js";
 import { pollDownloads, startDownload, stopDownload, watchDownloads } from "./civitai.js";
+import { textPart } from "./civitai_meta.js";
 import { blurSwitch, civitaiMedia } from "./media.js";
 import { closeMenu, menuOpen } from "./menu.js";
 import { BROWSERS, basesOf, copyText, fetchList, fileActions, folderOf, foldersOf, followInGraph, hasUpdate, modelsChanged, sizeText, statusLine } from "./model_files.js";
@@ -514,13 +515,6 @@ export async function openStore(spec, files, usesOf = () => null) {
         element("div", { class: "chips tags" }, ...page.tags.map((tag) => element("button", { title: `More with the tag ${tag}`, onclick: () => open(listView({ title: `Tag: ${tag}`, tag })) }, tag)))),
       element("div", { class: "install" }, element("label", { class: "muted" }, "Version", versions), actionOf(view, page, () => version, deleting), element("div", { class: "muted" }, facts), fileName,
         element("button", { class: "link out", onclick: () => openLink(page.url + (version ? `?modelVersionId=${version.id}` : "")) }, "Open on Civitai ↗")));
-  }
-  function textPart(title, text) {
-    if (!text) return [];
-    const box = element("div", { class: "text" }, text), long = text.length > 600 || text.split("\n").length > 6;
-    const toggle = element("button", { onclick: () => { toggle.textContent = box.classList.toggle("short") ? "Show more" : "Show less"; } }, "Show more");
-    if (long) box.classList.add("short");
-    return [element("section", {}, element("h3", {}, title), box, ...(long ? [toggle] : []))];
   }
   function pageParts(page, version) {
     const words = version?.trigger_words ?? [], pictures = version?.images ?? [];

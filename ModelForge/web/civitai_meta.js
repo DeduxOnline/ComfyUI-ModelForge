@@ -18,3 +18,11 @@ export function dateText(iso) {
   const date = iso ? new Date(iso) : null;
   return date && !Number.isNaN(date.getTime()) ? date.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "";
 }
+// A text of a creator under its title, if there is one; a long one folded (the window's style has .text.short), with Show more.
+export function textPart(title, text) {
+  if (!text) return [];
+  const box = element("div", { class: "text" }, text), long = text.length > 600 || text.split("\n").length > 6;
+  const toggle = element("button", { onclick: () => { toggle.textContent = box.classList.toggle("short") ? "Show more" : "Show less"; } }, "Show more");
+  if (long) box.classList.add("short");
+  return [element("section", {}, element("h3", {}, title), box, ...(long ? [toggle] : []))];
+}

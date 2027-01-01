@@ -50,7 +50,9 @@ def clean_info(info):
         words, images = civitai.get("trigger_words"), civitai.get("images")
         civitai["trigger_words"] = [str(word) for word in words if isinstance(word, (str, int, float)) and not isinstance(word, bool)] if isinstance(words, list) else []
         civitai["images"] = [{**image, "meta": image_meta(image.get("meta"))} for image in images if isinstance(image, dict)] if isinstance(images, list) else []
-        for key in ("model_name", "version_name", "type", "base_model", "url", "error"):
+        if "versions" in civitai:
+            civitai["versions"] = [version for version in listed(civitai["versions"]) if isinstance(version, dict)]
+        for key in ("model_name", "version_name", "type", "base_model", "url", "error", "description", "version_notes"):
             if civitai.get(key) is not None and not isinstance(civitai[key], str):
                 civitai[key] = str(civitai[key])
         info["civitai"] = civitai
@@ -79,13 +81,14 @@ def civitai_summary(data):
         "type": model.get("type"),
         "base_model": data.get("baseModel"),
         "trigger_words": data.get("trainedWords") or [],
+        "version_notes": html_text(data.get("description")), # What's new in it, whole.
         "url": f"https://civitai.com/models/{data.get('modelId')}?modelVersionId={data.get('id')}",
         "images": [{**{key: image.get(key) for key in ("type", "width", "height", "nsfwLevel", "hasMeta")}, "url": thumbnail(image.get("url") or ""), "full": image.get("url"),
                     "page": image_page(image.get("url") or ""), "meta": image_meta(image.get("meta"))} for image in (data.get("images") or [])[:12] if isinstance(image, dict)],
     }
-# What the model's page on Civitai adds (GET /models/{id}): its tags, its counts (likes, downloads, tips, comments), its creator and its versions, newest
-# first, with when they came out; the versions show whether a newer one than yours is out. Bookmarks, generations and the Buzz amount of the page
-# aren't in Civitai's public API.
+# What the model's page on Civitai adds (GET /models/{id}): what its creator wrote about it (HTML from anyone: kept as plain text), its tags, its
+# counts (likes, downloads, tips, comments), its creator and its versions, newest first, with when they came out; the versions show whether a newer
+# one than yours is out. Bookmarks, generations and the Buzz amount of the page aren't in Civitai's public API.
 def number(value):
     return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else 0
 def listed(value):
@@ -100,6 +103,7 @@ def civitai_details(data):
     creator = data.get("creator") if isinstance(data.get("creator"), dict) else {}
     versions = [version for version in listed(data.get("modelVersions")) if isinstance(version, dict) and isinstance(version.get("id"), int)]
     return {
+        "description": html_text(data.get("description")),
         "tags": [str(tag).strip()[:40] for tag in listed(data.get("tags")) if isinstance(tag, (str, int)) and str(tag).strip()][:20],
         "stats": {"likes": number(stats.get("thumbsUpCount")), "downloads": number(stats.get("downloadCount")), "tips": number(stats.get("tippedAmountCount")),
                   "comments": number(stats.get("commentCount"))},
@@ -182,7 +186,7 @@ def kept_civitai(old, new):
     if not new.get("found"):
         return old, f"Civitai could not be reached: {new['error']}" if new.get("error") else "Civitai no longer lists this file."
     if old.get("model_id") == new.get("model_id") and not new.get("details_checked"): # The model's page failed this time.
-        details = {key: old[key] for key in ("tags", "stats", "creator", "versions", "updated", "details_checked") if key in old}
+        details = {key: old[key] for key in ("description", "tags", "stats", "creator", "versions", "updated", "details_checked") if key in old}
         return {**details, **new}, None
     return new, None
 async def model_info(kind, name, refresh=False):
@@ -199,7 +203,7 @@ async def model_info(kind, name, refresh=False):
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=30), trust_env=True) as session:
             info["civitai"] = {**civitai, **await civitai_model_details(session, civitai.get("model_id"))}
     info = await in_thread(store_lookup, kind, name, info)
-    return {"kind": kind, "file": name, **info, **({"not_refreshed": failed} if failed else {})}
+    return {"kind": kind, "file": name, **info, "newer": newer_version(info.get("civitai") or {}), **({"not_refreshed": failed} if failed else {})}
 def local_preview_of(kind, name):
     path = model_path(kind, name) if kind in KINDS else None
     return path and local_preview(path, set(os.listdir(os.path.dirname(path))))

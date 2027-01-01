@@ -377,7 +377,7 @@ def search_version(version, images):
             "sha256": str(((file or {}).get("hashes") or {}).get("SHA256") or "").lower(), "images": images_of(version, images)}
 VERSIONS, PICTURED = 40, 12 # Versions of a model the store knows; the ones a card has pictures of.
 def search_item(item, images=4, pictured=PICTURED):
-    details = civitai_details({**item, "modelVersions": []}) # Without the versions' texts, which a card doesn't have.
+    details = civitai_details({**item, "modelVersions": [], "description": None}) # Without the texts, which a card doesn't have.
     return {"id": item.get("id"), "name": str(item.get("name") or ""), "type": str(item.get("type") or ""), "creator": details["creator"], "tags": details["tags"],
             "nsfw": bool(item.get("nsfw")), "downloads": details["stats"]["downloads"], "likes": details["stats"]["likes"], "url": f"https://civitai.com/models/{item.get('id')}",
             "versions": [search_version(version, images if index < pictured else 0) for index, version in enumerate(listed(item.get("modelVersions"))[:VERSIONS])

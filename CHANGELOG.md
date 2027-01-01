@@ -25,6 +25,9 @@ nodes and features, a patch for fixes. Each version is a [release on GitHub](htt
 - Newer versions of your models are looked for when you open ComfyUI (at most every 12 hours): the models already looked up are asked for on Civitai
   again, many in one request, 🆕 is current in the model browsers and Model info, and a message names the models that got one. A setting
   (*ModelForge → Browsers*) turns it off.
+- **Model info** has a new look, that of the store: the example pictures at the top with how each was made always beside them, then your notes, and at the
+  side your version, the file and the tags. New in it: the creator's description and what is new in your version, and **Update to …**, which
+  downloads a newer version next to your file. Models looked up before get their description with **Refresh from Civitai** or the next check for updates.
 - Node help: every DiceForge node's page in ComfyUI's node help panel (Node Info), short for the side panel and each node's own: its
   description and picture, what it has besides its inputs (buttons, panels, menu tools, warnings), its inputs with their defaults and
   tooltips (advanced ones apart, with the inputs a resolution or rescale choice adds), its outputs, and a link to its README section.

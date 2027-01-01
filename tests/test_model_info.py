@@ -11,6 +11,7 @@ from ModelForge.model_info import browser_entry, civitai_summary, info_file, loc
 
 CIVITAI_VERSION = {
     "id": 22, "modelId": 11, "name": "v2", "baseModel": "Illustrious", "trainedWords": ["ink style"],
+    "description": "<p>Softer <b>edges</b></p><script>bad()</script>",
     "model": {"name": "Ink", "type": "LORA"},
     "images": [{"url": f"https://image.civitai.com/x/original=true/{index}.jpeg", "type": "image", "nsfwLevel": index, "width": 1, "height": 1} for index in range(15)],
 }
@@ -162,7 +163,7 @@ def test_model_browser_and_preview_routes(api, models):
 
 
 INK_PAGE = {
-    "id": 11, "name": "Ink", "tags": ["anime", "ink", 5, "", None, "x" * 99], "creator": {"username": "inkmaker"},
+    "id": 11, "name": "Ink", "description": "<h1>Ink</h1><p>Bold lines.</p><script>bad()</script>", "tags": ["anime", "ink", 5, "", None, "x" * 99], "creator": {"username": "inkmaker"},
     "stats": {"downloadCount": 71087, "thumbsUpCount": 2770, "tippedAmountCount": 920, "commentCount": True},
     "modelVersions": [{"id": 23, "name": "v3", "baseModel": "Illustrious", "publishedAt": "2026-05-26T18:39:52.929Z", "stats": {"downloadCount": 52275}},
                       {"id": 22, "name": "v2", "baseModel": "Illustrious", "publishedAt": "2026-04-20T22:36:19.392Z"}, "junk", {"name": "no id"}],
@@ -176,7 +177,7 @@ def test_civitai_details_keep_tags_counts_creator_and_versions():
     assert details["creator"] == "inkmaker" and details["updated"] == "2026-05-26T18:39:52.929Z"
     assert [(version["id"], version["name"], version["downloads"]) for version in details["versions"]] == [(23, "v3", 52275), (22, "v2", 0)]
     for junk in (None, "x", [], {"stats": 5, "creator": "x", "modelVersions": 7, "tags": "abc"}):
-        assert model_info.civitai_details(junk) in ({}, {"tags": [], "stats": {"likes": 0, "downloads": 0, "tips": 0, "comments": 0}, "creator": "",
+        assert model_info.civitai_details(junk) in ({}, {"description": "", "tags": [], "stats": {"likes": 0, "downloads": 0, "tips": 0, "comments": 0}, "creator": "",
                                                           "versions": [], "updated": ""})
 
 
@@ -188,11 +189,11 @@ def test_a_version_for_another_base_model_is_not_an_update():
 
 @pytest.mark.parametrize("answer, why", [({"found": False, "error": "offline"}, "could not be reached"), ({"found": False}, "no longer lists")])
 def test_a_refresh_that_fails_keeps_what_was_known(answer, why):
-    old = {"found": True, "model_id": 1, "model_name": "Ink", "tags": ["ink"], "details_checked": 1}
+    old = {"found": True, "model_id": 1, "model_name": "Ink", "description": "Bold lines.", "tags": ["ink"], "details_checked": 1}
     kept, note = model_info.kept_civitai(old, answer)
     assert kept == old and why in note
     kept, note = model_info.kept_civitai(old, {"found": True, "model_id": 1, "model_name": "Ink 2"}) # The model's page failed.
-    assert note is None and kept["model_name"] == "Ink 2" and kept["tags"] == ["ink"]
+    assert note is None and kept["model_name"] == "Ink 2" and kept["tags"] == ["ink"] and kept["description"] == "Bold lines."
 
 
 def test_a_version_for_another_model_size_is_no_update():
@@ -219,6 +220,30 @@ def test_a_newer_version_says_in_a_few_words_what_is_new():
                               {"id": 2, "name": "v2", "publishedAt": "2026-02-01", "description": "<p>Cleaner <b>lines</b>.</p><ul><li>Empty skies</li></ul><script>bad()</script>" + "<p>more</p>" * 200}]}
     notes = model_info.newer_version({**model_info.civitai_details(page), "version_id": 1})["notes"]
     assert notes.startswith("Cleaner lines. • Empty skies more more") and "bad" not in notes and len(notes) == model_info.NOTES_KEPT
+
+
+def test_model_info_has_the_creators_texts_and_the_newer_version(api, models, civitai, monkeypatch):
+    async def details(session, model_id):
+        return {**model_info.civitai_details(INK_PAGE), "details_checked": 1.0}
+    monkeypatch.setattr(model_info, "civitai_model_details", details)
+    models("loras", "ink.safetensors", b"ink")
+    first = api("GET", "/modelforge/model-info?kind=loras&file=ink.safetensors")[1] # The version only: whether a newer one is out isn't known.
+    assert first["civitai"]["version_notes"] == "Softer edges" and "description" not in first["civitai"] and first["newer"] is None
+    info = api("GET", "/modelforge/model-info?kind=loras&file=ink.safetensors")[1]
+    assert info["civitai"]["description"] == "Ink\n\nBold lines." # Text only.
+    assert (info["newer"]["id"], info["newer"]["name"]) == (23, "v3")
+    saved = read_info("loras", "ink.safetensors")
+    assert saved["civitai"]["description"] == info["civitai"]["description"] and "newer" not in saved # Worked out for each answer: which one it is changes.
+
+
+@pytest.mark.parametrize("versions", ["junk", 5, ["junk", None], {"id": 1}])
+def test_damaged_versions_and_texts_do_no_harm(api, models, versions):
+    path = models("loras", "hurt.safetensors", b"hurt")
+    stat = os.stat(path)
+    write_info("loras", "hurt.safetensors", {"size": stat.st_size, "mtime": stat.st_mtime, "sha256": "abc",
+                                             "civitai": {"found": True, "checked": 1, "details_checked": 1, "version_id": 1, "versions": versions, "description": 5, "version_notes": ["x"]}})
+    status, info = api("GET", "/modelforge/model-info?kind=loras&file=hurt.safetensors")
+    assert status == 200 and info["newer"] is None and info["civitai"]["versions"] == [] and info["civitai"]["description"] == "5"
 
 
 def test_browser_cards_carry_the_civitai_page(api, models, civitai, monkeypatch):
