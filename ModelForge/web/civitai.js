@@ -34,6 +34,9 @@ export async function startDownload(kind, version, folder) {
 }
 // Stops a running one, or takes a finished one off the list.
 export async function stopDownload(job) {
-  await request(`/modelforge/civitai/downloads?id=${job.id}`, { method: "DELETE" });
-  await pollDownloads();
+  try {
+    await request(`/modelforge/civitai/downloads?id=${job.id}`, { method: "DELETE" });
+  } finally {
+    await pollDownloads(); // Also when the server no longer knows it (ComfyUI restarted): then it goes from the list.
+  }
 }

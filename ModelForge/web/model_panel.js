@@ -41,6 +41,7 @@ const TAB = "modelforge-models", MEMORY = "panel";
 const LOADERS = { loras: "LoraLoader", checkpoints: "CheckpointLoaderSimple", diffusion_models: "UNETLoader", text_encoders: "CLIPLoader", vae: "VAELoader" };
 
 const lists = new Map(); // kind -> its files, once asked for.
+const unread = new Set(); // The kinds whose files could not be listed the last time.
 const asked = new Map(); // kind -> how often: an answer that comes after a newer one is left out.
 let current = BROWSERS[0], ui = null; // ui: the panel's elements, made once; ComfyUI puts them in the sidebar and takes them out.
 const filters = { search: "", folder: "", base: "", sort: "name", favorites: false, updates: false };
@@ -92,11 +93,19 @@ async function load(spec) {
   asked.set(spec.kind, turn);
   const files = await fetchList(spec.kind);
   if (asked.get(spec.kind) !== turn) return;
+  const first = !lists.has(spec.kind);
   lists.set(spec.kind, files);
-  if (spec === current) draw();
+  unread.delete(spec.kind);
+  if (spec !== current) return;
+  draw();
+  if (first) scrollBack(ui.grid, ui.scroll); // Only now there is something to scroll.
 }
 async function show(spec) {
-  try { await load(spec); } catch (error) { ui.say(`Could not list the ${spec.plural}: ${error.message}`); }
+  try { await load(spec); } catch (error) {
+    unread.add(spec.kind);
+    if (spec === current) draw();
+    ui.say(`Could not list the ${spec.plural}: ${error.message}`);
+  }
 }
 function update(spec, entry) {
   if (!entry) return;
@@ -161,7 +170,8 @@ function draw() {
     && (!filters.updates || updates.includes(entry)) && matchesSearch(entry, filters.search)).sort(ORDERS[filters.sort]);
   ui.count.textContent = `${shown.length} of ${files.length}`;
   const nothing = files.length ? `No ${spec.one} matches.` : `No ${spec.one} files: put them in ComfyUI/models/${spec.kind}.`;
-  const empty = lists.has(spec.kind) ? nothing : "Loading…";
+  const waiting = unread.has(spec.kind) ? "The files could not be listed: ↻ tries again." : "Loading…";
+  const empty = lists.has(spec.kind) ? nothing : waiting;
   ui.grid.replaceChildren(...(shown.length ? shown.map((entry) => card(spec, entry)) : [element("div", { class: "none-here" }, empty)]));
 }
 function changeFilter(change) {
@@ -182,7 +192,7 @@ function showKind(spec) {
 }
 
 // The store; Use there puts the installed model in the selected node.
-const findModels = () => background(openStore(current, filesOf(current), (spec) => (file, event) => useInSelected(spec, { file }, event)));
+const findModels = () => background(openStore(current, lists.get(current.kind) ?? null, (spec) => (file, event) => useInSelected(spec, { file }, event)));
 
 function build() {
   const last = recall(MEMORY);
@@ -214,6 +224,7 @@ function build() {
     element("div", { class: "row" }, blurSwitch(() => draw()), sizeSlider(ui.grid, "panel"), ui.count), status, ui.grid);
   const again = (kind) => { if (visible() && kind === current.kind) background(show(current)); }; // Not shown: read again when it is.
   onModelsChanged(again);
+  window.addEventListener("pagehide", keep); // Reloaded with the panel open: it isn't taken out first.
   watchDownloads((_jobs, finished) => { for (const { id, kind } of finished) if (!actions.get(kind)?.ownDownloads.has(id)) again(kind); });
   background(updatesRunning()?.then((answer) => { if (answer?.checked) again(current.kind); }));
 }
@@ -221,9 +232,9 @@ function build() {
 function render(container) {
   addStyleOnce("dfsb-style", STYLE);
   if (!ui) build();
-  if (ui.root.parentElement === container) return;
+  if (ui.root.parentElement === container && container.childNodes.length === 1) return;
   container.style.height = "100%";
-  container.append(ui.root);
+  container.replaceChildren(ui.root); // ComfyUI gives every pack's tab the same box, with what the last one left in it.
   draw();
   scrollBack(ui.grid, ui.scroll);
   background(show(current));

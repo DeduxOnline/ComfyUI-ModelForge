@@ -2,8 +2,8 @@
 // downloads, moving, favorites, batch actions), in both node designs (Nodes 2.0 and classic), against the real server.
 // Each test builds its own graph.
 const fs = require("fs");
-const { test, expect, basePath, writeFile, openComfy, addNodes, connect, widgetValue, menuItems, clickMenu, answerQuestions } = require("./helpers");
-const { DOWNLOADS } = require("./fixtures");
+const { test, expect, basePath, writeFile, openComfy, drawn, addNodes, connect, widgetValue, menuItems, clickMenu, answerQuestions } = require("./helpers");
+const { DOWNLOADS, MODELS } = require("./fixtures");
 const { lookUp, cardTitles } = require("./ui-shared");
 
 for (const vue of [true, false]) {
@@ -476,12 +476,15 @@ for (const vue of [true, false]) {
       await expect(install.locator("select option:checked")).toHaveText("v1 · SDXL 1.0");
       await expect(dialog.locator(".text")).toHaveText("Glowing signs."); // Text only: what a script of the page would do isn't done.
       expect(await page.evaluate(() => window.hacked)).toBeUndefined();
-      await expect(dialog.locator(".shelf", { hasText: "More by e2e" }).locator(".card")).toHaveCount(0); // Nothing else of theirs for SDXL.
+      const others = dialog.locator(".shelf", { hasText: "More by e2e" });
+      await others.scrollIntoViewIfNeeded(); // It asks Civitai once it is scrolled to.
+      await expect(others.locator(".cards")).toHaveText("Nothing here for this base model."); // Nothing else of theirs for SDXL.
       await dialog.locator("input[list]").fill(folder);
       await install.locator("button", { hasText: "Install" }).click();
       await expect(dialog.locator(".job.done", { hasText: `${folder}/neon_glow_v1.safetensors` })).toContainText("Done"); // Earlier downloads are listed too.
       await expect(install.locator(".installed")).toHaveAttribute("title", `${folder}/neon_glow_v1.safetensors`);
       await expect(install.locator("button", { hasText: "Install" })).toHaveCount(0);
+      await expect(install.locator("button.delete")).toBeVisible(); // Once the list of your files has it.
       await page.keyboard.press("Escape"); // Back to the list, where the card knows it too.
       await expect(neon.locator(".installed")).toBeVisible();
       await neon.locator("button", { hasText: /^Use$/ }).click(); // The store closes, and the node has it.
@@ -616,6 +619,7 @@ for (const vue of [true, false]) {
         await page.locator('.dfsb [data-kind="loras"]').click();
         await page.locator(".dfsb .find").click();
         const dialog = page.locator(".dfcv"), tab = dialog.locator('[data-section="updates"]'), status = dialog.locator(".status");
+        await dialog.locator("input[list]").fill("elsewhere"); // For installs: an update goes next to its old file all the same.
         await expect(tab.locator(".count")).toHaveText("1");
         await tab.click();
         const row = dialog.locator('.update[data-file="style/ink.safetensors"]');
@@ -640,7 +644,39 @@ for (const vue of [true, false]) {
         expect(fs.existsSync(ink("ink.safetensors"))).toBe(true);
       } finally {
         await request.delete("/modelforge/models/file?kind=loras&file=style%2Fink_v3.safetensors");
+        if (!fs.existsSync(ink("ink.safetensors"))) writeFile("models/loras/style/ink.safetensors", MODELS["loras/style/ink.safetensors"].content); // The other tests use it.
       }
+    });
+
+    test("Civitai store: a shelf asks again after an error, Back keeps its place, Check now says what it missed", async ({ page }) => {
+      const route = (name, answer) => page.route((url) => url.pathname.endsWith(`/modelforge/civitai/${name}`), answer);
+      let down = true;
+      await route("search", (asked) => (down ? asked.fulfill({ status: 502, body: "Civitai could not be reached: e2e" }) : asked.continue()));
+      await route("updates", (asked) => asked.fulfill({ json: { checked: 25, unchecked: 75, newer: [] } }));
+      await openPanel(page);
+      await page.locator('.dfsb [data-kind="loras"]').click();
+      await page.locator(".dfsb .find").click();
+      const dialog = page.locator(".dfcv"), popular = dialog.locator(".shelf", { hasText: "Popular this week" }), cards = popular.locator(".cards");
+      await dialog.locator('select[title="Base model"]').selectOption("");
+      await expect(cards).toContainText("Civitai could not be reached: e2e");
+      down = false;
+      await popular.locator("button.again").click();
+      await expect(popular.locator(".card")).toHaveCount(2);
+      // A shelf wider than the window: scrolled sideways, and still so after Back.
+      await page.setViewportSize({ width: 560, height: 800 });
+      await dialog.locator(".df-size").fill("200");
+      await popular.locator(".card .title").last().scrollIntoViewIfNeeded();
+      const scrolled = () => cards.evaluate((box) => Math.round(box.scrollLeft));
+      await cards.evaluate((box) => { box.scrollLeft = box.scrollWidth; });
+      const place = await scrolled();
+      expect(place).toBeGreaterThan(0);
+      await popular.locator(".card .title").last().click();
+      await expect(dialog.locator(".page-head")).toBeVisible();
+      await dialog.locator("button.back").click();
+      await expect.poll(scrolled).toBe(place);
+      await dialog.locator('[data-section="updates"]').click();
+      await dialog.locator("button.check").click();
+      await expect(dialog.locator(".status")).toContainText("Checked 25 of 100 models: Civitai did not answer for the rest");
     });
 
     test("Checkpoint Browser puts a checkpoint in Load Checkpoint", async ({ page }) => {
@@ -885,6 +921,39 @@ for (const vue of [true, false]) {
       await slider.dblclick();
       await expect(slider).toHaveValue("100");
       await expect.poll(columns).toBe(usual);
+    });
+
+    test("Sidebar panel: opens where it was scrolled to also after a reload, says when the files can't be listed, and has its place for itself", async ({ page }) => {
+      const top = `scroll_${vue ? "vue" : "classic"}`, grid = page.locator(".dfsb .grid");
+      const tab = (name) => page.getByRole("button", { name }).first().click();
+      for (let index = 0; index < 16; index++) writeFile(`models/loras/${top}/${index}.safetensors`, `${index}`);
+      try {
+        await openPanel(page);
+        await page.locator('.dfsb [data-kind="loras"]').click();
+        await expect(page.locator(`.dfsb .card[data-file^="${top}"]`)).toHaveCount(16);
+        await grid.evaluate((box) => { box.scrollTop = 300; });
+        await drawn(page);
+        await tab(/^ModelForge: your model files/);
+        await expect(page.locator(".dfsb")).toHaveCount(0);
+        await openComfy(page, { vue });
+        let down = true;
+        await page.route((url) => url.pathname.endsWith("/modelforge/model-browser"), (asked) => (down ? asked.fulfill({ status: 500, body: "e2e" }) : asked.continue()));
+        await tab(/^ModelForge: your model files/);
+        await expect(grid).toHaveText("The files could not be listed: ↻ tries again.");
+        down = false;
+        await page.locator(".dfsb .reload").click();
+        await expect.poll(() => grid.evaluate((box) => Math.round(box.scrollTop))).toBe(300);
+        // Another pack's tab: ComfyUI gives both the same box.
+        await page.evaluate(() => window.app.extensionManager.registerSidebarTab({ id: "e2e-other", icon: "pi pi-star", title: "Other", tooltip: "Other e2e tab", type: "custom",
+          render: (box) => { const text = document.createElement("div"); text.id = "e2e-other"; box.append(text); } }));
+        await tab(/^Other e2e tab/);
+        await expect(page.locator("#e2e-other")).toHaveCount(1);
+        await tab(/^ModelForge: your model files/);
+        await expect(page.locator(".dfsb")).toBeVisible();
+        await expect(page.locator("#e2e-other")).toHaveCount(0);
+      } finally {
+        fs.rmSync(basePath("models", "loras", top), { recursive: true, force: true });
+      }
     });
 
     test("Model browser and Civitai store: the slider sets the size of the cards, each window keeps its own", async ({ page }) => {

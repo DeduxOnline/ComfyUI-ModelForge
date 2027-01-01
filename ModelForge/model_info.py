@@ -90,6 +90,8 @@ def number(value):
     return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else 0
 def listed(value):
     return value if isinstance(value, list) else []
+def published(version):
+    return str(version.get("publishedAt") or version.get("createdAt") or "")[:40]
 NOTES_KEPT = 200 # Letters of what is new in a version: the Updates tab shows two lines.
 def civitai_details(data):
     if not isinstance(data, dict):
@@ -97,8 +99,6 @@ def civitai_details(data):
     stats = data.get("stats") if isinstance(data.get("stats"), dict) else {}
     creator = data.get("creator") if isinstance(data.get("creator"), dict) else {}
     versions = [version for version in listed(data.get("modelVersions")) if isinstance(version, dict) and isinstance(version.get("id"), int)]
-    def published(version):
-        return str(version.get("publishedAt") or version.get("createdAt") or "")[:40]
     return {
         "tags": [str(tag).strip()[:40] for tag in listed(data.get("tags")) if isinstance(tag, (str, int)) and str(tag).strip()][:20],
         "stats": {"likes": number(stats.get("thumbsUpCount")), "downloads": number(stats.get("downloadCount")), "tips": number(stats.get("tippedAmountCount")),

@@ -2,7 +2,7 @@ import { app } from "../../scripts/app.js";
 import { sizeSlider } from "./card_size.js";
 import { watchDownloads } from "./civitai.js";
 import { openStore } from "./model_store.js";
-import { BROWSERS, ORDERS, SORTS, basesOf, deleteNote, fetchList, fileActions, folderOf, foldersOf, inFolder, infoThen, lookUp, matchesSearch, modelsChanged, onModelsChanged, pathParts,
+import { BROWSERS, ORDERS, SORTS, basesOf, copyText, deleteNote, fetchList, fileActions, folderOf, foldersOf, inFolder, infoThen, lookUp, matchesSearch, modelsChanged, onModelsChanged, pathParts,
   pictureOf, setWidget, shortName, sizeText, statusLine, targetOf, targetsOf } from "./model_files.js";
 import { request } from "./comfy.js";
 import { dragSource, dropTarget, pickFolder } from "./move_dialog.js";
@@ -72,7 +72,7 @@ export async function openBrowser(node, spec, target = targetOf(node, spec)) {
   addStyle();
   const { kind } = spec;
   const what = spec.one;
-  let files = [], folder = "", selectedFile = target?.model?.value, stopLookUp = null;
+  let files = [], read = false, folder = "", selectedFile = target?.model?.value, stopLookUp = null;
   const search = element("input", { placeholder: "Search by file, name, trigger word, tag or creator…" });
   const base = element("select", {}, element("option", { value: "" }, "All base models"));
   const FAVORITES = "\u0002favorites"; // The ★ Favorites row of the tree, as the picked "folder".
@@ -359,7 +359,7 @@ export async function openBrowser(node, spec, target = targetOf(node, spec)) {
       [entry.checked ? "↻ Look up on Civitai again" : "🔍 Look up on Civitai", () => button(".buttons .look-up")?.click()],
       ...(entry.url ? [["Civitai ↗", () => openLink(entry.url)]] : []),
       [entry.favorite ? "☆ Remove the star" : "★ Add to favorites", () => setFavorite(entry, !entry.favorite)],
-      ["📋 Copy the file name", () => { background(navigator.clipboard?.writeText(entry.file)); say(`Copied ${entry.file}.`); }],
+      ["📋 Copy the file name", () => copyText(entry.file, say)],
       [picked.has(entry.file) ? "☑ Let go of it" : "☐ Pick it", () => togglePick(entry.file)],
       ...(other ? [[`⇆ Compare with ${shortName(other.file)}`, () => compare(other, entry)]] : []),
       ...(hasUpdate(entry) && spec.manage && spec.civitai !== false ? [[`⬇ Download ${entry.newer.name} next to it`, () => downloadNewer(entry), "The newer version from Civitai, into the same folder; then the old one can go"]] : []),
@@ -370,7 +370,7 @@ export async function openBrowser(node, spec, target = targetOf(node, spec)) {
   }
   function card(entry) {
     const words = element("div", { class: "words" }, ...entry.trigger_words.slice(0, 8).map((word) =>
-      element("span", { title: "Click to copy", onclick: () => { background(navigator.clipboard?.writeText(word)); say(`Copied "${word}".`); } }, word)));
+      element("span", { title: "Click to copy", onclick: () => background(copyText(word, say)) }, word)));
     const lookUpButton = element("button", { class: "look-up", onclick: async () => {
       lookUpButton.disabled = true;
       lookUpButton.textContent = "Looking up…";
@@ -422,6 +422,7 @@ export async function openBrowser(node, spec, target = targetOf(node, spec)) {
   // used the file follows it to its new name.
   async function reload() {
     files = await fetchList(kind);
+    read = true;
     draw();
     background(app.refreshComboInNodes?.());
   }
@@ -545,7 +546,7 @@ export async function openBrowser(node, spec, target = targetOf(node, spec)) {
   dialog.append(
     heading,
     element("div", { class: "top" }, search, base, tagFilter, sort, dupesButton, updatesButton, selectMode, lookAll, blurToggle, sizeSlider(grid, "browser"),
-      ...(spec.manage && spec.civitai !== false ? [element("button", { class: "go find", title: `Search Civitai and download ${spec.plural} into models/${kind}`, onclick: () => background(openStore(spec, files, storeUse)) }, "＋ Find on Civitai")] : []),
+      ...(spec.manage && spec.civitai !== false ? [element("button", { class: "go find", title: `Search Civitai and download ${spec.plural} into models/${kind}`, onclick: () => background(openStore(spec, read ? files : null, storeUse)) }, "＋ Find on Civitai")] : []),
       keysButton(`${spec.title} Browser`, KEYS), element("button", { onclick: close }, "Close")),
     element("div", { class: "top" }, element("span", { class: "muted" }, hint), status),
     element("div", { class: "main" }, tree, element("div", { class: "cards" }, batch, grid)));
@@ -556,6 +557,7 @@ export async function openBrowser(node, spec, target = targetOf(node, spec)) {
   say("Loading…");
   try {
     files = await fetchList(kind);
+    read = true;
     say("");
   } catch (error) {
     say(`Could not list the ${spec.plural}: ${error.message}`);

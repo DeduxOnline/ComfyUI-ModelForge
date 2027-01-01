@@ -18,7 +18,7 @@ from .files import remove_empty_folders, root_in, trash_possible
 from .html_text import html_text
 from .http_read import read_text, read_up_to
 from .model_info import (INFO_CHANGES, PREVIEW_ENDINGS, WINDOWS_DEVICE, civitai_details, civitai_summary, change_info, image_page, info_file, listed, local_preview, model_path,
-                         newer_version, read_info, stored_info, thumbnail, update_info)
+                         model_size, newer_version, published, stored_info, thumbnail, update_info)
 from .routes import get_routes, in_thread, json_body
 # Managing the model files of the LoRA, Checkpoint and Diffusion Model Browsers (web/model_browser.js, web/model_store.js): Create is finding a model on
 # Civitai and downloading it (with its Civitai data and a preview, so the browser shows it at once), Read is the browser and Model info, Update is
@@ -344,14 +344,22 @@ async def civitai_json(path, params=()):
     return data
 
 
-# Create, part 1: search. What the cards need from Civitai's model list, and which versions are already here (same sha256, or the same file name).
+# Create, part 1: search. What the cards need from Civitai's model list, and which versions are already here: by their sha256, or by the
+# file name for a file whose sha256 isn't known. A known one says itself what it is: another version, or another model, can have the same file name.
+def known_sha256(kind, name):
+    sha256 = stored_info(kind, name)[1].get("sha256") # None for a file changed since its lookup.
+    return sha256.lower() if isinstance(sha256, str) else ""
 def local_index(kind):
     names, hashes = {}, {}
     for name in folder_paths.get_filename_list(kind):
-        names.setdefault(os.path.basename(name.replace("\\", "/")).lower(), name)
-        sha256 = read_info(kind, name).get("sha256")
-        if isinstance(sha256, str):
-            hashes.setdefault(sha256.lower(), name)
+        try:
+            sha256 = known_sha256(kind, name)
+        except (OSError, web.HTTPException): # Gone since it was listed.
+            continue
+        if sha256:
+            hashes.setdefault(sha256, name)
+        else:
+            names.setdefault(os.path.basename(name.replace("\\", "/")).lower(), name)
     return names, hashes
 def model_file(version):
     files = [file for file in version.get("files") or [] if isinstance(file, dict) and os.path.splitext(str(file.get("name") or ""))[1].lower() in extensions()]
@@ -365,13 +373,15 @@ def search_version(version, images):
     file = model_file(version)
     return {"id": version.get("id"), "name": str(version.get("name") or ""), "base_model": str(version.get("baseModel") or ""),
             "trigger_words": text_list(version.get("trainedWords")), "early_access": version.get("availability") == "EarlyAccess",
-            "published": str(version.get("publishedAt") or "")[:40], "file": file and {"name": str(file.get("name")), "size": round(float(file.get("sizeKB") or 0) * 1024)},
+            "published": published(version), "model_size": model_size(version.get("name")), "file": file and {"name": str(file.get("name")), "size": round(float(file.get("sizeKB") or 0) * 1024)},
             "sha256": str(((file or {}).get("hashes") or {}).get("SHA256") or "").lower(), "images": images_of(version, images)}
-def search_item(item, images=4, versions=12):
-    details = civitai_details(item)
+VERSIONS, PICTURED = 40, 12 # Versions of a model the store knows; the ones a card has pictures of.
+def search_item(item, images=4, pictured=PICTURED):
+    details = civitai_details({**item, "modelVersions": []}) # Without the versions' texts, which a card doesn't have.
     return {"id": item.get("id"), "name": str(item.get("name") or ""), "type": str(item.get("type") or ""), "creator": details["creator"], "tags": details["tags"],
             "nsfw": bool(item.get("nsfw")), "downloads": details["stats"]["downloads"], "likes": details["stats"]["likes"], "url": f"https://civitai.com/models/{item.get('id')}",
-            "versions": [search_version(version, images) for version in listed(item.get("modelVersions"))[:versions] if isinstance(version, dict)]}
+            "versions": [search_version(version, images if index < pictured else 0) for index, version in enumerate(listed(item.get("modelVersions"))[:VERSIONS])
+                         if isinstance(version, dict)]}
 # The item with the file each version is here as, or None: looked up for every answer, as files come and go while Civitai's part is kept.
 def with_installed(item, index):
     names, hashes = index
@@ -404,8 +414,8 @@ async def search(kind, filters):
 # A model's page in the store: what its card has, with every version, more pictures, and what its creator wrote about the model and each version.
 # That is HTML from anyone on Civitai: it goes to the browser as plain text.
 def page_answer(data):
-    item = search_item(data, images=20, versions=40)
-    notes = {version.get("id"): html_text(version.get("description")) for version in listed(data.get("modelVersions"))[:40] if isinstance(version, dict)}
+    item = search_item(data, images=20, pictured=VERSIONS)
+    notes = {version.get("id"): html_text(version.get("description")) for version in listed(data.get("modelVersions"))[:VERSIONS] if isinstance(version, dict)}
     return {**item, "description": html_text(data.get("description")), "versions": [{**version, "notes": notes.get(version["id"], "")} for version in item["versions"]]}
 async def store_page(kind, model_id):
     civitai_types(kind)
@@ -451,7 +461,8 @@ def keep_page(kind, name, model_id, details, here):
         logging.warning(f"[ModelForge] Model info of {name} not updated: {getattr(error, 'text', None) or error}")
         return None
     return news[0] if news else None
-def keep_pages(asked, answers, here):
+def keep_pages(asked, items, here):
+    answers = {item["id"]: civitai_details(item) for item in listed(items) if isinstance(item, dict) and isinstance(item.get("id"), int)}
     checked = time.time() # Also for a page that is gone: what was known of it stays.
     found = [keep_page(kind, name, model_id, {**answers.get(model_id, {}), "details_checked": checked}, here)
              for model_id, files in asked.items() for kind, name in files]
@@ -470,12 +481,12 @@ async def check_updates(again=False):
                 if failed > 1: # Offline, or Civitai is down: the next start asks.
                     break
                 continue
-            answers = {item["id"]: civitai_details(item) for item in data.get("items") or [] if isinstance(item, dict) and isinstance(item.get("id"), int)}
-            UNSEEN.update({(item["kind"], item["file"]): item for item in await in_thread(keep_pages, asked, answers, here)})
+            UNSEEN.update({(item["kind"], item["file"]): item for item in await in_thread(keep_pages, asked, data.get("items"), here)})
             checked += len(asked)
         if again and failed and not checked: # You asked for it: told, not only logged.
             raise web.HTTPBadGateway(text="Civitai could not be reached: try again later.")
-        return {"checked": checked, "newer": list(UNSEEN.values())}
+        unchecked = {"unchecked": len(ids) - checked} if again and failed else {} # Told too: the rest isn't "up to date".
+        return {"checked": checked, "newer": list(UNSEEN.values()), **unchecked}
 
 
 # Create, part 2: download a version into a model folder. The file is written as name.part and checked against Civitai's sha256 before it gets its
@@ -507,11 +518,25 @@ def version_file(kind, version):
         raise web.HTTPBadRequest(text="Civitai: this version has no file in a format ComfyUI loads.")
     return model, file, url
 # Where a download goes: the kind's folder, then the folder asked for, with the file's name made safe. Returns the path and the name the
-# browser shows. A file ComfyUI doesn't load, or one already there, is a clear error.
-def download_target(kind, folder, file):
-    root = download_root(kind)
-    path = inside(root, *([*folder.split("/")] if folder else []), safe_file_name(file["name"]))
+# browser shows. A file ComfyUI doesn't load, or one already there, is a clear error. Creators give a new version the old one's file name too: next to
+# a file known to be another one, it gets the version's name added.
+def is_another_file(kind, name, file):
+    expected = str((file.get("hashes") or {}).get("SHA256") or "").lower()
+    try:
+        known = known_sha256(kind, name)
+    except (OSError, web.HTTPException):
+        return False
+    return bool(expected and known) and known != expected
+def download_target(kind, folder, file, version=""):
+    root, file_name = download_root(kind), safe_file_name(file["name"])
+    parts = folder.split("/") if folder else []
+    path = inside(root, *parts, file_name)
     name = relative_name(root, path)
+    if is_another_file(kind, name, file):
+        stem, extension = os.path.splitext(file_name)
+        label = version[:60].replace("/", "-").replace("\\", "-")
+        path = inside(root, *parts, safe_file_name(f"{stem}_{label}{extension}"))
+        name = relative_name(root, path)
     if os.path.splitext(path)[1].lower() not in extensions():
         raise web.HTTPBadRequest(text=f"Civitai: {name} is not a model file ComfyUI loads.")
     if os.path.exists(path) or folder_paths.get_full_path(kind, name):
@@ -528,7 +553,7 @@ async def start_download(kind, version_id, folder=""):
         raise web.HTTPTooManyRequests(text=f"Civitai: {MAX_DOWNLOADS} downloads are running; start this one when one is done.")
     version = await civitai_json(f"/model-versions/{version_id}")
     model, file, url = version_file(kind, version)
-    path, name = await in_thread(download_target, kind, folder, file)
+    path, name = await in_thread(download_target, kind, folder, file, str(version.get("name") or version_id))
     if any(job["path"] == path and job["status"] == "downloading" for job in JOBS.values()): # No await from here until it is in JOBS.
         raise web.HTTPConflict(text=f"Civitai: {name} is already downloading.")
     job = {"id": uuid.uuid4().hex[:12], "kind": kind, "version_id": version_id, "model": str(model.get("name") or ""), "version": str(version.get("name") or ""),

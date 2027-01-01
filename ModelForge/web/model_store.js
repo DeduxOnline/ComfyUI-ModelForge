@@ -4,7 +4,7 @@ import { sizeSlider } from "./card_size.js";
 import { pollDownloads, startDownload, stopDownload, watchDownloads } from "./civitai.js";
 import { blurSwitch, civitaiMedia } from "./media.js";
 import { closeMenu, menuOpen } from "./menu.js";
-import { BROWSERS, basesOf, fetchList, fileActions, folderOf, foldersOf, followInGraph, hasUpdate, modelsChanged, sizeText, statusLine } from "./model_files.js";
+import { BROWSERS, basesOf, copyText, fetchList, fileActions, folderOf, foldersOf, followInGraph, hasUpdate, modelsChanged, sizeText, statusLine } from "./model_files.js";
 import { UPDATING, ownViews } from "./model_own.js";
 import { request } from "./comfy.js";
 import { updatesRunning } from "./updates.js";
@@ -46,7 +46,7 @@ const STYLE = `
 .dfcv .tools{display:flex;gap:8px;margin-left:auto}.dfcv .gap{flex:1}
 .dfcv label{display:flex;gap:6px;align-items:center}.dfcv .muted{color:var(--dfcv-muted);font-size:13px;overflow-wrap:anywhere}.dfcv .status{font-size:13px;min-height:18px;flex:1}.dfcv .hint{padding:0 24px}.dfcv .hint:empty{display:none}
 .dfcv .view{flex:1;overflow:auto;min-height:0;display:flex;flex-direction:column;gap:26px;padding:10px 24px 24px}.dfcv .view .view{padding:0}.dfcv .view>*{flex:none}.dfcv .view[data-own=mine]{gap:14px}
-.dfcv .shelf-head{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px}.dfcv .shelf-head h3{flex:1}.dfcv .shelf .cards{display:flex;gap:14px;overflow-x:auto;padding-bottom:8px;min-height:120px}
+.dfcv .shelf-head{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px}.dfcv .shelf-head h3{flex:1}.dfcv .shelf .cards{display:flex;gap:14px;overflow-x:auto;padding-bottom:8px;min-height:120px}.dfcv .shelf .cards>button{align-self:flex-start}
 .dfcv .shelf .card{flex:0 0 min(var(--dfcv-width)*var(--df-cards),100%)}.dfcv .shelf.lead .card{flex-basis:min(max(240px,(100% - 42px)/4)*var(--df-cards),100%)}.dfcv .shelf.lead .pic{aspect-ratio:16/10}.dfcv :is(.shelf.lead,[data-own=mine]) .pic img{object-position:50% 20%}.dfcv .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(var(--dfcv-width)*var(--df-cards),100%),1fr));gap:14px;align-content:start}
 .dfcv [data-own=mine]{--dfcv-width:210px}.dfcv [data-own=mine] .pic{aspect-ratio:4/3}.dfcv [data-own=mine] .action:last-child button.go{flex:1}
 .dfcv .card{background:var(--dfcv-card);border:1px solid var(--dfcv-line);border-radius:10px;overflow:hidden;display:flex;flex-direction:column;min-width:0}
@@ -62,7 +62,7 @@ const STYLE = `
 .dfcv .gallery{display:flex;gap:14px;overflow-x:auto;padding-bottom:8px}.dfcv .gallery .pic{aspect-ratio:auto;height:300px;flex:none;min-width:150px;border-radius:10px}.dfcv .gallery .pic img,.dfcv .gallery .pic video{width:auto;max-width:520px}
 .dfcv .about{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:24px 40px}.dfcv section>h3{margin-bottom:10px}
 .dfcv .text{white-space:pre-line;line-height:1.6;overflow-wrap:anywhere;max-width:850px}.dfcv .text.short{display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden}.dfcv .text~button{margin-top:8px}
-.dfcv .pic .fav{position:absolute;right:8px;top:8px;line-height:1;padding:0;width:34px;font-size:16px}.dfcv .pic .fav.on{color:gold;background:var(--dfcv-field);border-color:var(--dfcv-line)}
+.dfcv .pic .fav{position:absolute;right:8px;top:8px;line-height:1;padding:0;width:34px;font-size:16px}.dfcv .pic .fav.on{color:gold;background:rgb(0 0 0/.7)}
 .dfcv [data-own=updates] .shelf-head h3{font-size:22px}.dfcv .updates{display:flex;flex-direction:column;gap:24px}.dfcv .updates h3{margin-bottom:4px;font-size:14px;color:var(--dfcv-muted)}.dfcv .update{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:center;padding:16px 0;border-top:1px solid var(--dfcv-line)}
 .dfcv .update .pic{width:76px;flex:none;border-radius:12px}.dfcv .update .pic :is(.base,.fav){display:none}.dfcv .update .who{flex:1 1 260px;min-width:0;display:flex;flex-direction:column;gap:3px;align-items:flex-start}.dfcv .update .title{font-weight:600;font-size:16px}
 .dfcv .update .news{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}.dfcv .update .action{min-width:220px;justify-content:flex-end}
@@ -72,15 +72,19 @@ const STYLE = `
 .dfcv .job.error .state{color:var(--error-text,#ff4444)}.dfcv .job button{padding:1px 10px;min-height:26px;font-size:12px}
 `;
 
+// The one that came out last: a page can list its versions in another order. Without dates, the first one.
+const newest = (versions) => versions.reduce((best, version) => ((version.published ?? "") > (best.published ?? "") ? version : best), versions[0]);
 // The version a card stands for: the newest one for the base model asked for (Civitai finds a model by any of its versions, and the newest may be
 // for another base model), else the newest that has a file ComfyUI loads.
 function pickVersion(versions, base) {
   const usable = versions.filter((version) => version.file);
-  return usable.find((version) => version.base_model === base) ?? usable[0] ?? versions[0];
+  return newest(usable.filter((version) => version.base_model === base)) ?? newest(usable) ?? versions[0];
 }
-// An older version for the same base model that is here (versions are newest first): then the button says Update.
+// An older version that is here, for the same base model and model size: then the button says Update. The same rule as the server's for 🆕
+// (model_info.newer_version): a version that names no size can be for yours.
 function olderHere(versions, version, installedAs) {
-  return versions.slice(versions.indexOf(version) + 1).find((other) => other.base_model === version.base_model && installedAs(other));
+  return newest(versions.filter((other) => other.base_model === version.base_model && ["", other.model_size ?? ""].includes(version.model_size ?? "")
+    && (other.published ?? "") < (version.published ?? "") && installedAs(other)));
 }
 // The base model most of your files are for: the store opens with it.
 function usualBase(files) {
@@ -99,21 +103,22 @@ const options = (select, entries, value) => {
   select.value = value;
 };
 
-// spec, files: the kind the store opens with and its files; usesOf(spec): what "Use" does with an installed file, (file, event) => ..., if anything.
+// spec, files: the kind the store opens with and its files (null: not read yet); usesOf(spec): what "Use" does with an installed file, (file, event) => ..., if anything.
 export async function openStore(spec, files, usesOf = () => null) {
   addStyleOnce("dfcv-style", STYLE);
   const kept = recall(MEMORY).bases ?? {}; // The base model last chosen, by kind.
-  const own = new Map(), asked = new Map(); // kind -> your files, once read; how often they were asked for.
+  const own = new Map(), asked = new Map(), unread = new Map(); // kind -> your files, once read; how often they were asked for; why they couldn't be read.
   const here = new Map(), gone = new Set(); // "kind version" -> its file; "kind file" of the ones deleted or renamed since the store opened.
   const fresh = new Set(), starting = new Set(); // "kind version" of the downloads that finished here; the versions asked for just now.
   const filesOf = (which) => own.get(which.kind) ?? [];
+  const entryOf = (which, file) => filesOf(which).find((entry) => slashes(entry.file) === slashes(file));
   const mark = (which, what) => `${which.kind} ${what}`;
   function installedAs(version, which = spec) {
     const known = here.get(mark(which, version?.id));
     if (known || !version?.installed) return known;
     return gone.has(mark(which, slashes(version.installed))) ? undefined : version.installed;
   }
-  let jobs = [], views = [], base = "", kindTurn = 0, section = "store";
+  let jobs = [], views = [], base = "", kindTurn = 0, section = "store", order = {}; // order: the one last chosen for a search.
   const query = element("input", { class: "query" });
   const baseSelect = element("select", { title: "Base model" });
   const nsfw = element("input", { type: "checkbox" });
@@ -154,6 +159,7 @@ export async function openStore(spec, files, usesOf = () => null) {
     const view = views.at(-1);
     place.replaceChildren(view.root);
     view.root.scrollTop = view.scroll ?? 0;
+    for (const [box, left] of view.sideways ?? []) box.scrollLeft = left; // What leaves the page forgets where it was scrolled to.
     backButton.style.display = views.length > 1 ? "" : "none";
     dialog.dataset.view = view.own ?? "store"; // Which of the controls at the top it uses.
     query.placeholder = view.own ? `Search your ${spec.plural} by file, name, trigger word, tag or creator…` : `Search ${spec.plural} on Civitai…`;
@@ -162,7 +168,10 @@ export async function openStore(spec, files, usesOf = () => null) {
   }
   function open(view) {
     const under = views.at(-1);
-    if (under) Object.assign(under, { scroll: under.root.scrollTop, focus: document.activeElement });
+    if (under) {
+      Object.assign(under, { scroll: under.root.scrollTop, focus: document.activeElement,
+        sideways: [...under.root.querySelectorAll(".shelf .cards, .gallery")].map((box) => [box, box.scrollLeft]) });
+    }
     views.push(view);
     showTop();
     if (views.length > 1) backButton.focus({ preventScroll: true }); // What had the focus is gone with its view.
@@ -175,14 +184,15 @@ export async function openStore(spec, files, usesOf = () => null) {
     views.at(-1).focus?.focus?.({ preventScroll: true });
   }
   function toFront() {
+    if (views.length < 2) return;
     while (views.length > 1) views.pop().close?.();
     showTop();
   }
-  // Another kind, base model or NSFW choice: from the front page again, and a list on it asks again.
+  // Another base model or NSFW choice: from the front page again, and a list or a model's page on it asks again.
   function restart() {
-    const list = views.at(-1)?.filters;
+    const again = views.at(-1)?.again;
     fromStart();
-    if (list) open(listView(list));
+    if (again) open(again());
   }
   function fromStart() {
     views.forEach((view) => view.close?.());
@@ -202,10 +212,25 @@ export async function openStore(spec, files, usesOf = () => null) {
   async function load(which) {
     const turn = (asked.get(which.kind) ?? 0) + 1;
     asked.set(which.kind, turn);
-    const files = await fetchList(which.kind);
+    let files;
+    try {
+      files = await fetchList(which.kind);
+    } catch (error) {
+      unread.set(which.kind, error.message);
+      if (views[0]?.own) views[0].draw();
+      throw error;
+    }
     if (asked.get(which.kind) === turn) keepFiles(which, files);
   }
+  // What stands in place of files that aren't there to show yet; "" once every kind asked about is read.
+  function unreadText(kinds) {
+    const missing = kinds.filter(({ kind }) => !own.has(kind));
+    if (!missing.length) return "";
+    const why = missing.map(({ kind }) => unread.get(kind)).find(Boolean);
+    return why ? `Your files could not be listed: ${why}` : "Reading your files…";
+  }
   function keepFiles(which, files) {
+    const first = !own.has(which.kind);
     for (const entry of filesOf(which)) {
       here.delete(mark(which, entry.version_id));
       gone.add(mark(which, slashes(entry.file)));
@@ -219,14 +244,22 @@ export async function openStore(spec, files, usesOf = () => null) {
     sections[2].replaceChildren("Updates", ...(count ? [element("span", { class: "count" }, `${count}`)] : []));
     if (views[0]?.own) views[0].draw();
     refresh();
+    if (which.kind !== spec.kind) return;
+    suggestFolders();
+    if (first && views.length === 1) { // Opened before they were read: now the base model most of them are for is known.
+      const before = base;
+      chooseBase();
+      if (base !== before && !views[0].own) fromStart();
+    }
   }
   const updateCount = () => UPDATING.reduce((sum, which) => sum + filesOf(which).filter((entry) => hasUpdate(entry, filesOf(which))).length, 0);
   const loadAll = () => Promise.all(UPDATING.map(load));
   const update = (which, entry) => { if (entry) keepFiles(which, filesOf(which).map((other) => (other.file === entry.file ? entry : other))); };
+  const change = (which, entry) => { update(which, entry); modelsChanged(which.kind); }; // The browser under the store and the sidebar panel show it too.
   const actions = new Map(); // kind -> its fileActions.
   function actionsOf(which) {
     if (!actions.has(which.kind)) {
-      actions.set(which.kind, fileActions(which, { files: () => filesOf(which), say, update: (entry) => { update(which, entry); modelsChanged(which.kind); },
+      actions.set(which.kind, fileActions(which, { files: () => filesOf(which), say, update: (entry) => change(which, entry),
         follow: (from, to) => followInGraph(which, from, to), reload: async () => {
           await load(which);
           modelsChanged(which.kind);
@@ -244,8 +277,12 @@ export async function openStore(spec, files, usesOf = () => null) {
   // Install, Update, the progress with Stop, or Use: what the version's state asks for. It changes only with that state, so a button isn't replaced
   // under the mouse while a download tells its progress.
   const specOf = (item) => item.spec ?? spec; // An update in the list can be of another kind than the store shows.
-  // The file a version is an update of: of the same base model, or named with the update.
-  const oldOf = (item, version) => item.old ?? installedAs(olderHere(item.versions, version, (other) => installedAs(other, specOf(item))), specOf(item));
+  // The file a version is an update of: named with the update, or an older version that is here.
+  function oldOf(item, version) {
+    const which = specOf(item), named = item.old ?? version.old;
+    if (named && entryOf(which, named)) return named;
+    return installedAs(olderHere(item.versions, version, (other) => installedAs(other, which)), which);
+  }
   function stateOf(item, version) {
     if (!version) return "loading";
     if (jobs.some((job) => job.status === "downloading" && job.version_id === version.id)) return "downloading";
@@ -265,7 +302,7 @@ export async function openStore(spec, files, usesOf = () => null) {
         element("span", { class: "installed muted", title: file }, "✓ Installed"), ...extra(file)],
       none: () => [element("span", { class: "muted" }, "No file ComfyUI loads")],
       update: () => start("Update", `Download ${version.name} next to the version you have (${oldOf(item, version)}), which stays`, folderOf(oldOf(item, version))),
-      install: () => start("Install", `Download ${version.file.name}`),
+      install: () => start("Install", `Download ${version.name} (${version.file.name})`),
     };
     return parts[state]();
   }
@@ -275,7 +312,8 @@ export async function openStore(spec, files, usesOf = () => null) {
     const box = element("div", { class: "action" });
     let shown = null;
     const update = () => {
-      const version = versionOf(), state = stateOf(item, version), key = [version?.id, state, installedAs(version, specOf(item))].join(" ");
+      const version = versionOf(), which = specOf(item), state = stateOf(item, version), file = installedAs(version, which);
+      const key = [version?.id, state, file, Boolean(file && entryOf(which, file))].join(" "); // In the list, it can be deleted too.
       if (key !== shown) box.replaceChildren(...buttonsFor(state, item, version, extra));
       shown = key;
       const job = state === "downloading" && jobOf(version);
@@ -285,12 +323,12 @@ export async function openStore(spec, files, usesOf = () => null) {
     view.actions.push(update);
     return box;
   }
-  // to: the old version's folder for an update; the one typed at the top comes first.
-  async function install(which, version, to = "") {
+  // to: the old version's folder ("" is the top one) for an update, else the folder typed at the top.
+  async function install(which, version, to = folder.value.trim()) {
     starting.add(version.id);
     refresh();
     try {
-      const job = await startDownload(which.kind, version.id, folder.value.trim() || to);
+      const job = await startDownload(which.kind, version.id, to);
       jobs = [job, ...jobs.filter((other) => other.id !== job.id)];
       say(`Downloading ${job.file}…`);
     } catch (error) {
@@ -327,13 +365,14 @@ export async function openStore(spec, files, usesOf = () => null) {
     return element("div", { class: "card" }, pic, element("div", { class: "body" },
       element("button", { class: "link title", title: item.name, onclick: openPage }, item.name),
       element("div", { class: "muted" }, item.creator ? `by ${item.creator}` : ""),
-      element("div", { class: "muted" }, [counts(item), ...(version?.file ? [sizeText(version.file.size)] : [])].join(" · ")),
+      element("div", { class: "muted" }, [counts(item), version?.file && sizeText(version.file.size), version?.early_access && "early access"].filter(Boolean).join(" · ")),
+      ...(spec.civitaiHint && version?.file ? [element("div", { class: "muted file" }, version.file.name)] : []), // The hint says to go by it.
       actionOf(view, item, () => version)));
   }
 
   // A shelf asks Civitai once it is scrolled to. without: the model whose page it is on.
   function shelf(view, filters, watch, { without = null, look = "" } = {}) {
-    const cards = element("div", { class: "cards" }, element("span", { class: "muted" }, "Loading…"));
+    const cards = element("div", { class: "cards" });
     const box = element("section", { class: `shelf ${look}` }, element("div", { class: "shelf-head" }, element("h3", {}, filters.title),
       element("button", { class: "all", onclick: () => open(listView(filters)) }, "See all")), cards);
     let items = null;
@@ -341,14 +380,18 @@ export async function openStore(spec, files, usesOf = () => null) {
       if (!items) return;
       cards.replaceChildren(...(items.length ? items.map((item) => card(view, item)) : [element("span", { class: "muted" }, "Nothing here for this base model.")]));
     };
-    watch(box, async () => {
+    const loading = () => cards.replaceChildren(element("span", { class: "muted" }, "Loading…"));
+    const ask = async () => {
+      loading();
       try {
         items = (await find(filters)).items.filter((item) => item.id !== without);
         draw();
       } catch (error) {
-        cards.replaceChildren(element("span", { class: "muted" }, error.message));
+        cards.replaceChildren(element("span", { class: "muted" }, error.message), element("button", { class: "again", onclick: () => background(ask()) }, "Try again"));
       }
-    });
+    };
+    loading();
+    watch(box, ask);
     return { box, draw };
   }
   // Runs a shelf's step when it comes near the visible part of its view, once.
@@ -376,12 +419,14 @@ export async function openStore(spec, files, usesOf = () => null) {
   }
 
   function listView({ title, ...filters }) {
-    const view = newView({ filters: { title, ...filters } });
+    const view = newView({ filters: { title, ...filters }, again: () => listView(view.filters) });
+    const tell = (text) => { if (!views.includes(view) || views.at(-1) === view) say(text); }; // Not over a page opened from it meanwhile.
     const sort = element("select", { title: "Order" }), period = element("select", { title: "Counted over" });
     const grid = element("div", { class: "grid" }), more = element("button", { class: "more", onclick: () => background(load(true)) }, "Load more");
     let items = null, next = null, turn = 0;
     options(sort, ORDERS.map((name) => [name, name]), filters.sort ?? ORDERS[0]);
     options(period, PERIODS, filters.period ?? "");
+    view.close = () => { turn++; }; // An answer that comes after that says nothing.
     view.root.append(element("div", { class: "shelf-head" }, element("h3", {}, title), sort, period), grid, more);
     view.draw = () => {
       view.actions = [];
@@ -390,21 +435,22 @@ export async function openStore(spec, files, usesOf = () => null) {
     };
     async function load(again = false) {
       const run = ++turn;
-      say(again ? "Loading more…" : "Searching Civitai…");
+      tell(again ? "Loading more…" : "Searching Civitai…");
       try {
         const result = await find(view.filters, again ? next : "");
         if (run !== turn) return; // Asked again meanwhile.
         items = again ? [...items, ...result.items] : result.items;
         next = result.next;
         view.draw();
-        say(`${items.length} ${items.length === 1 ? spec.one : spec.plural}${next ? ", more with Load more" : ""}.`);
+        tell(`${items.length} ${items.length === 1 ? spec.one : spec.plural}${next ? ", more with Load more" : ""}.`);
       } catch (error) {
-        if (run === turn) say(error.message);
+        if (run === turn) tell(error.message);
       }
     }
     for (const select of [sort, period]) {
       select.addEventListener("change", () => {
         Object.assign(view.filters, { sort: sort.value, period: period.value });
+        if (filters.query) order = { sort: sort.value, period: period.value }; // The next search has it too.
         background(load());
       });
     }
@@ -414,7 +460,8 @@ export async function openStore(spec, files, usesOf = () => null) {
   }
 
   function pageView(item, versionId) {
-    const view = newView(), watch = shelfWatcher(view);
+    const view = newView({ again: () => pageView(item, versionId) }), watch = shelfWatcher(view);
+    const wanted = item.versions.find((version) => version.id === versionId && version.old); // Opened from Updates: the update of that file.
     const others = item.creator && shelf(view, { title: `More by ${item.creator}`, creator: item.creator, sort: "Most Downloaded" }, watch, { without: item.id });
     const content = element("div", { class: "view", style: "overflow:visible" });
     let page = item, whole = false, problem = ""; // The card's data first, the whole page once it is here.
@@ -434,6 +481,7 @@ export async function openStore(spec, files, usesOf = () => null) {
       try {
         const answer = await request(`/modelforge/civitai/model?${new URLSearchParams({ kind: spec.kind, id: item.id })}`);
         page = nsfw.checked ? answer : withoutNSFW(answer); // A search leaves those pictures out itself, a page has them all.
+        if (wanted) page = { ...page, versions: page.versions.map((version) => (version.id === wanted.id ? { ...version, old: wanted.old } : version)) };
         whole = true;
       } catch (error) {
         problem = error.message;
@@ -455,7 +503,7 @@ export async function openStore(spec, files, usesOf = () => null) {
     showFiles();
     view.actions.push(showFiles);
     const deleting = (file) => {
-      const entry = filesOf(spec).find((other) => slashes(other.file) === slashes(file));
+      const entry = entryOf(spec, file);
       return entry ? [element("button", { class: "delete", title: `Delete ${file}`, onclick: () => background(actionsOf(spec).deleteFile(entry)) }, "🗑 Delete")] : [];
     };
     const facts = [version?.file?.size && sizeText(version.file.size), version?.published.slice(0, 10), version?.early_access && "early access (may need your API key)"].filter(Boolean).join(" · ");
@@ -476,16 +524,10 @@ export async function openStore(spec, files, usesOf = () => null) {
   }
   function pageParts(page, version) {
     const words = version?.trigger_words ?? [], pictures = version?.images ?? [];
-    const copy = async (word) => {
-      try {
-        await navigator.clipboard.writeText(word);
-        say(`Copied ${word}`);
-      } catch { say("The browser did not allow copying."); }
-    };
     return [
       ...(pictures.length ? [element("div", { class: "gallery" }, ...pictures.map((image) => pictureOf(image, () => { if (image.page) openLink(image.page); })))] : []),
       element("div", { class: "about" }, ...textPart(`What's new in ${version?.name}`, version?.notes), ...(words.length ? [element("section", {}, element("h3", {}, "Trigger words"), element("div", { class: "chips words" },
-        ...words.map((word) => element("button", { title: "Copy", onclick: () => background(copy(word)) }, word))))] : [])), ...textPart("About this model", page.description)];
+        ...words.map((word) => element("button", { title: "Copy", onclick: () => background(copyText(word, say)) }, word))))] : [])), ...textPart("About this model", page.description)];
   }
 
   async function showKey() {
@@ -509,17 +551,25 @@ export async function openStore(spec, files, usesOf = () => null) {
 
   // The downloads: progress, Stop, and Clear for finished ones. One that finishes marks its model everywhere in the store.
   const percentOf = (job) => (job.total ? Math.min(100, Math.round((job.done / job.total) * 100)) : 0);
+  function jobRow(job) {
+    const version = job.version ? ` · ${job.version}` : "";
+    return element("div", { class: `job ${job.status}` },
+      element("span", { class: "name", title: job.file }, `${job.model}${version} → ${job.file}`),
+      ...(job.status === "downloading" ? [element("progress", { max: 100 })] : []),
+      element("span", { class: "state" }),
+      element("button", { onclick: () => background(stopDownload(job)) }, job.status === "downloading" ? "Stop" : "Clear"));
+  }
+  let rowsShown = "";
   function showJobs(now, finished) {
     jobs = now;
-    jobsBox.replaceChildren(...jobs.map((job) => {
-      const percent = percentOf(job), of = job.total ? ` of ${sizeText(job.total)}` : "", version = job.version ? ` · ${job.version}` : "";
-      const state = { downloading: `${percent}% · ${sizeText(job.done)}${of}`, done: "✓ Done", cancelled: "Stopped", error: job.error }[job.status];
-      return element("div", { class: `job ${job.status}` },
-        element("span", { class: "name", title: job.file }, `${job.model}${version} → ${job.file}`),
-        ...(job.status === "downloading" ? [element("progress", { max: 100, value: percent })] : []),
-        element("span", { class: "state" }, state),
-        element("button", { onclick: () => background(stopDownload(job)) }, job.status === "downloading" ? "Stop" : "Clear"));
-    }));
+    const rows = jobs.map((job) => `${job.id} ${job.status}`).join("|");
+    if (rows !== rowsShown) jobsBox.replaceChildren(...jobs.map(jobRow)); // Else only the progress moves: a button isn't replaced under the mouse.
+    rowsShown = rows;
+    jobs.forEach((job, index) => {
+      const row = jobsBox.children[index], bar = row.querySelector("progress"), percent = percentOf(job), of = job.total ? ` of ${sizeText(job.total)}` : "";
+      if (bar) bar.value = percent;
+      row.querySelector(".state").textContent = { downloading: `${percent}% · ${sizeText(job.done)}${of}`, done: "✓ Done", cancelled: "Stopped", error: job.error }[job.status];
+    });
     for (const job of finished) {
       const which = BROWSERS.find((item) => item.kind === job.kind);
       here.set(mark(which, job.version_id), job.file);
@@ -530,42 +580,49 @@ export async function openStore(spec, files, usesOf = () => null) {
     refresh();
   }
 
+  function chooseBase() {
+    const its = filesOf(spec), names = [...new Set([...BASES, ...basesOf(its)])], last = kept[spec.kind];
+    base = last === "" || names.includes(last) ? last : usualBase(its);
+    options(baseSelect, [["", "All base models"], ...names.map((name) => [name, `For ${name}`])], base);
+  }
+  function suggestFolders() {
+    folderList.replaceChildren(...foldersOf(filesOf(spec)).map((name) => element("option", { value: name })));
+  }
   function useKind(next) {
     spec = next;
-    const its = filesOf(spec), usual = usualBase(its), names = [...new Set([...BASES, ...basesOf(its)])];
-    const last = kept[spec.kind];
-    base = last === "" || names.includes(last) ? last : usual;
-    options(baseSelect, [["", "All base models"], ...names.map((name) => [name, `For ${name}`])], base);
+    chooseBase();
+    suggestFolders();
     folder.title = `The folder (inside models/${spec.kind}) the downloads go to; / for subfolders`;
     folder.value = "";
-    folderList.replaceChildren(...foldersOf(its).map((name) => element("option", { value: name })));
     hint.textContent = spec.civitaiHint ?? "";
     tabs.forEach((tab) => tab.classList.toggle("on", tab.dataset.kind === spec.kind));
   }
   async function showKind(next) {
     const turn = ++kindTurn;
     if (next.kind === spec.kind) return;
-    try { if (!own.has(next.kind)) await load(next); } catch (error) { say(error.message); }
+    let problem = "";
+    try { if (!own.has(next.kind)) await load(next); } catch (error) { problem = error.message; }
     if (turn !== kindTurn || !back.isConnected) return;
     query.value = "";
     if (section === "updates") section = "store"; // From a page opened there: the updates are of every kind.
     useKind(next);
     fromStart();
+    if (problem) say(problem);
   }
-  // The words typed, as a list; none: the front page.
+  // The words typed, as a list; none: the front page, asked again.
   function search() {
     const words = query.value.trim();
     if (views.at(-1).own) return; // Your models are searched as you type.
-    if (section === "store") toFront();
+    if (section === "store" && words) toFront();
     else {
       section = "store";
       fromStart();
     }
-    if (words) open(listView({ title: `Results for “${words}”`, query: words }));
+    if (words) open(listView({ title: `Results for “${words}”`, query: words, ...order }));
     query.focus();
   }
   // What "My models" and "Updates" use of the store.
-  const ownSide = ownViews({ newView, options, say, filesOf, loadAll, update, updateCount, usesOf, useFile, actionOf, actionsOf, spec: () => spec, words: () => query.value,
+  const ownSide = ownViews({ newView, options, say, filesOf, loadAll, update: change, unreadText, updateCount, usesOf, useFile, actionOf, actionsOf, spec: () => spec, words: () => query.value,
     justInstalled: (which, id) => fresh.has(mark(which, id)), openPage: (which, item, versionId) => {
       if (which !== spec) useKind(which);
       open(pageView(item, versionId));
@@ -592,7 +649,7 @@ export async function openStore(spec, files, usesOf = () => null) {
     hint, place, jobsBox);
   back.append(dialog);
   document.body.append(back);
-  keepFiles(spec, files);
+  if (files) keepFiles(spec, files);
   useKind(spec);
   fromStart();
   query.focus();

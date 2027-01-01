@@ -1,6 +1,8 @@
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
 import { MODEL_FILE, openModelInfo } from "./model_info.js";
+import { allNodes } from "./apply_settings.js";
+import { startDownload, watchDownloads } from "./civitai.js";
 import { request } from "./comfy.js";
 import { pickFolder } from "./move_dialog.js";
 import { askConfirm, askText, background, element, openLink } from "./dom.js";
@@ -117,16 +119,18 @@ export function changing(step) {
   app.canvas.emitBeforeChange?.();
   try { step(); } finally { app.canvas.emitAfterChange?.(); }
 }
-// The nodes of the open graph that use a renamed file follow it to its new name.
+// The nodes of the open workflow that use a renamed file follow it to its new name, those inside subgraphs too, whichever graph is on the screen.
 export function followInGraph(spec, from, to) {
-  const places = (app.canvas.graph?.nodes ?? []).flatMap((node) => targetsOf(node, spec).map(({ model }) => ({ node, model }))).filter(({ model }) => model.value === from);
+  const places = allNodes(app.graph).flatMap((node) => targetsOf(node, spec).map(({ model }) => ({ node, model }))).filter(({ model }) => model.value === from);
   if (places.length) changing(() => places.forEach(({ node, model }) => setWidget(node, model, to)));
 }
 // A newer version is on Civitai, and it isn't here yet.
 export const hasUpdate = (entry, files) => !!entry.newer && !files.some((other) => other.version_id === entry.newer.id);
-export function copyText(text, say) {
-  background(navigator.clipboard?.writeText(text));
-  say(`Copied ${text}.`);
+export async function copyText(text, say) {
+  try {
+    await navigator.clipboard.writeText(text); // No clipboard at all on a page that isn't https or this computer's.
+    say(`Copied ${text}.`);
+  } catch { say("The browser did not allow copying."); }
 }
 async function askCivitai(spec, entry, { say, update }) {
   say(`Looking up ${shortName(entry.file)} (hashing a large file takes a few seconds)…`);
@@ -266,21 +270,27 @@ export function fileActions(spec, { files, reload, update, follow, say }) {
     const missed = failed.length ? ` Not done: ${failed.join("; ")}` : "";
     say(`Brought back ${back} ${back === 1 ? what : spec.plural}.${missed}`, left.length ? () => restore(left) : undefined); // Those can be tried again.
   }
-  // The newer version, downloaded into the same folder next to the old one; then the old one can go (into the trash: ↶ Undo).
+  // The newer version, downloaded into the same folder next to the old one; then the old one can go (into the trash: ↶ Undo). The other windows and
+  // the sidebar panel hear of it as of every download (civitai.js), also when this one is closed meanwhile.
   async function downloadNewer(entry) {
     let job;
     try {
-      job = await request("/modelforge/civitai/download", { method: "POST", body: JSON.stringify({ kind, version_id: entry.newer.id, folder: folderOf(entry.file) }) });
+      job = await startDownload(kind, entry.newer.id, folderOf(entry.file));
     } catch (error) {
       return say(error.message);
     }
     ownDownloads.add(job.id);
-    while (job.status === "downloading") {
-      const progress = job.total ? `: ${Math.floor((100 * job.done) / job.total)}%` : "…";
-      say(`Downloading ${entry.newer.name} of ${entry.name || shortName(entry.file)}${progress}`);
-      await new Promise((resolve) => setTimeout(resolve, 700));
-      try { job = (await request("/modelforge/civitai/downloads")).jobs.find((item) => item.id === job.id) ?? { ...job, status: "failed", error: "the download is gone" }; } catch { /* Asked again. */ }
-    }
+    job = await new Promise((resolve) => {
+      const stopWatching = watchDownloads((jobs) => {
+        const now = jobs.find((item) => item.id === job.id) ?? { ...job, status: "failed", error: "the download is gone" };
+        if (now.status !== "downloading") {
+          stopWatching();
+          return resolve(now);
+        }
+        const progress = now.total ? `: ${Math.floor((100 * now.done) / now.total)}%` : "…";
+        say(`Downloading ${entry.newer.name} of ${entry.name || shortName(entry.file)}${progress}`);
+      });
+    });
     if (job.status !== "done") return say(`${entry.newer.name}: ${job.error || job.status}.`);
     await reload();
     say(`Downloaded ${job.file} next to ${entry.file}.`, undefined, [`🗑 Delete the old ${shortName(entry.file)}`, () => deleteFile(entry)]);

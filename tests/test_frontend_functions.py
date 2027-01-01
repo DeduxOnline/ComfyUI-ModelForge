@@ -18,7 +18,7 @@ def js_source(file, *names):
         lines = source.read().replace("\r\n", "\n").split("\n")
     pieces = []
     for name in names:
-        start = next(index for index, line in enumerate(lines) if re.match(rf"(?:export )?(?:function|const) {name}\b", line))
+        start = next(index for index, line in enumerate(lines) if re.match(rf"(?:export )?(?:async )?(?:function|const) {name}\b", line))
         end = start
         if re.search(r"[{\[(]\s*(?://.*)?$", lines[start]):
             end = next(index for index in range(start + 1, len(lines)) if lines[index][:1] in ("}", "]", ")"))
@@ -159,21 +159,84 @@ def test_folders_of_a_list_and_what_is_in_them():
     assert run(source, "inFolder", cases) == [True, True, True, False, False]
 
 
+@needs_node
 def test_the_store_offers_the_version_for_the_base_model_asked_for():
     file = {"name": "x.safetensors"}
     moss, anima, old, none = ({"id": 1, "base_model": "MOSS Image", "file": file}, {"id": 2, "base_model": "Anima", "file": file},
                               {"id": 3, "base_model": "Anima", "file": file}, {"id": 4, "base_model": "Anima", "file": None})
     cases = [[[moss, anima, old], "Anima"], [[moss, anima], ""], [[moss], "Anima"], [[none, moss], "Anima"], [[none], "Anima"], [[], "Anima"]]
-    answers = run(js_source("model_store.js", "pickVersion"), "((...args) => pickVersion(...args)?.id ?? null)", cases)
-    assert answers == [2, 1, 1, 1, 4, None]
+    first, last = {"id": 5, "base_model": "Anima", "file": file, "published": "2026-01-01"}, {"id": 6, "base_model": "Anima", "file": file, "published": "2026-02-01"}
+    cases += [[[first, last], "Anima"], [[last, first], ""]] # By date: a page can list them in another order.
+    answers = run(js_source("model_store.js", "newest", "pickVersion"), "((...args) => pickVersion(...args)?.id ?? null)", cases)
+    assert answers == [2, 1, 1, 1, 4, None, 6, 6]
 
 
-def test_the_store_says_update_only_for_an_older_version_of_the_same_base_model():
-    new, other, old = {"id": 1, "base_model": "Anima"}, {"id": 2, "base_model": "Pony", "here": 1}, {"id": 3, "base_model": "Anima", "here": 1}
-    function = "((list, index) => olderHere(list, list[index], (version) => version.here)?.id ?? null)"
-    assert run(js_source("model_store.js", "olderHere"), function, [[[new, other, old], 0], [[new, other], 0], [[old, new], 1]]) == [3, None, None]
+@needs_node
+def test_the_store_says_update_by_the_servers_rule_for_a_newer_version():
+    def version(number, published, base="Anima", name="", here=False):
+        return {"id": number, "base_model": base, "published": published, "name": name, "model_size": model_size(name), "here": here}
+    new, other, old = version(1, "2026-03"), version(2, "2026-02", base="Pony", here=True), version(3, "2026-01", here=True)
+    big, small = version(4, "2026-03", name="V4-29B"), version(5, "2026-01", name="V3", here=True)
+    older, sized = version(6, "2026-02", here=True), version(7, "2026-01", name="V2 2.9B", here=True)
+    cases = {3: [new, other, old], None: [new, other], 6: [new, old, older], 7: [big, small, sized]}
+    function = "((list) => olderHere(list, list[0], (version) => version.here)?.id ?? null)"
+    source = js_source("model_store.js", "newest", "olderHere")
+    assert run(source, function, [[versions] for versions in cases.values()]) == list(cases)
+    assert run(source, function, [[[big, small]], [[old, {**new, "here": True}]], [[version(8, ""), version(9, "", here=True)]]]) == [None, None, None]
 
 
+@needs_node
+def test_a_page_without_nsfw_leaves_those_pictures_out_and_a_version_without_any_has_anothers():
+    picture = lambda url, level=None: {"url": url, "nsfwLevel": level}
+    page = {"name": "x", "versions": [{"images": [picture("a", 4), picture("b", 2), picture("c")]}, {"images": [picture("d", 32)]}]}
+    assert run(js_source("model_store.js", "withoutNSFW"), "withoutNSFW", [[page]]) == [{"name": "x", "versions": [{"images": [picture("b", 2), picture("c")]}, {"images": []}]}]
+    bare, full, none = {"images": []}, {"images": [picture("a"), picture("b")]}, None
+    cases = [[[bare, full], bare], [[bare, full], full], [[bare], bare], [[], none]]
+    assert run(js_source("model_store.js", "coverOf"), "((...args) => coverOf(...args)?.url ?? null)", cases) == ["a", "a", None, None]
+
+
+@needs_node
+def test_base_models_of_a_list_are_in_order_and_each_once():
+    files = [{"base_model": base} for base in ("SDXL 1.0", "Flux.1 S", "", "SD 1.5", "Flux.1 D", "SDXL 1.0", None)]
+    assert run(js_source("model_files.js", "basesOf"), "basesOf", [[files]]) == [["Flux.1 D", "Flux.1 S", "SD 1.5", "SDXL 1.0"]]
+
+
+@needs_node
+def test_check_now_says_which_models_civitai_did_not_answer_for():
+    texts = run(js_source("model_own.js", "checkedText"), "checkedText", [[1], [25, 0], [25, 75]])
+    assert texts == ["Checked 1 model on Civitai.", "Checked 25 models on Civitai.", "Checked 25 of 100 models: Civitai did not answer for the rest, try again later."]
+
+
+@needs_node
+def test_nodes_follow_a_renamed_file_also_inside_subgraphs():
+    source = js_source("apply_settings.js", "allNodes") + "\n" + js_source("model_files.js", "followInGraph")
+    script = """
+const loader = (value) => ({ widget: { value } });
+const inner = loader("old.safetensors"), outer = loader("old.safetensors"), other = loader("other.safetensors");
+const app = { graph: { nodes: [outer, other, { subgraph: { nodes: [inner] } }] }, canvas: { graph: { nodes: [inner] } } };
+const targetsOf = (node) => (node.widget ? [{ model: node.widget }] : []), changing = (step) => step();
+const setWidget = (_node, widget, value) => { widget.value = value; };
+""" + source + """
+followInGraph({}, "old.safetensors", "new.safetensors");
+console.log(JSON.stringify([outer, inner, other].map((node) => node.widget.value)));
+"""
+    answer = subprocess.run(["node", "-"], input=script, capture_output=True, text=True, check=True, encoding="utf-8").stdout
+    assert json.loads(answer) == ["new.safetensors", "new.safetensors", "other.safetensors"]
+
+
+@needs_node
+def test_a_download_the_server_forgot_still_goes_from_the_list():
+    script = """
+let polls = 0;
+const request = async () => { throw new Error("Civitai: no such download."); }, pollDownloads = async () => { polls++; };
+""" + js_source("civitai.js", "stopDownload") + """
+stopDownload({ id: "x" }).catch((error) => console.log(JSON.stringify([polls, error.message])));
+"""
+    answer = subprocess.run(["node", "-"], input=script, capture_output=True, text=True, check=True, encoding="utf-8").stdout
+    assert json.loads(answer) == [1, "Civitai: no such download."]
+
+
+@needs_node
 def test_my_models_says_how_many_are_shown_and_their_size():
     source = js_source("model_files.js", "sizeText") + "\n" + js_source("model_own.js", "totalText")
     spec, big, small = {"one": "LoRA", "plural": "LoRAs"}, {"size": 3 * 1024 ** 2}, {"size": 1024 ** 2}

@@ -126,6 +126,42 @@ def test_search_shapes_civitai_answer_and_marks_what_is_here(api, models, civita
     assert civitai.requests[-1][1]["sort"] == ["Highest Rated"] and civitai.requests[-1][1]["nsfw"] == ["false"] and civitai.requests[-1][1]["cursor"] == ["page2"]
 
 
+def known_as(name, content, **civitai):
+    """The info of a model file as after its lookup: its sha256, and what Civitai said."""
+    stat = os.stat(model_info.model_path("loras", name))
+    write_info("loras", name, {"size": stat.st_size, "mtime": stat.st_mtime, "sha256": hashlib.sha256(content).hexdigest(), "civitai": {"found": True, **civitai}})
+
+
+def test_a_file_known_to_be_another_one_is_not_this_version_by_its_name(api, models, civitai):
+    installed = lambda: api("GET", "/modelforge/civitai/search?kind=loras&query=neon")[1]["items"][0]["versions"][0]["installed"]
+    models("loras", "neon_style.safetensors", b"the version before")
+    assert installed() == "neon_style.safetensors" # Nothing known of it: taken for it by the name.
+    known_as("neon_style.safetensors", b"the version before")
+    assert installed() is None
+    path = models("loras", "neon_style.safetensors", b"put in its place since")
+    os.utime(path, (1, 1))
+    assert installed() == "neon_style.safetensors" # What was known is of the file before.
+
+
+def test_a_version_with_the_file_name_of_another_one_is_saved_beside_it(api, models, civitai):
+    models("loras", "style/neon_style.safetensors", b"the version before")
+    assert api("POST", "/modelforge/civitai/download", {"kind": "loras", "version_id": 301, "folder": "style"})[0] == 409 # It may be the same file.
+    known_as("style/neon_style.safetensors", b"the version before")
+    job = download(api, 301, "style")
+    assert job["status"] == "done" and job["file"] == "style/neon_style_v1.safetensors"
+    assert (models.root / "loras" / "style" / "neon_style.safetensors").read_bytes() == b"the version before"
+    assert (models.root / "loras" / "style" / "neon_style_v1.safetensors").read_bytes() == NEON
+    status, text = api("POST", "/modelforge/civitai/download", {"kind": "loras", "version_id": 301, "folder": "style"})
+    assert status == 409 and "neon_style_v1.safetensors is already there" in text
+
+
+def test_a_card_knows_many_versions_and_has_pictures_of_the_first_ones():
+    versions = [{**version(number), "name": f"V{number} 2.9B", "publishedAt": f"2026-01-{number:02d}"} for number in range(1, 31)]
+    item = model_manager.search_item({"id": 30, "name": "Neon", "modelVersions": versions})
+    assert len(item["versions"]) == 30 and [bool(entry["images"]) for entry in item["versions"]] == [True] * 12 + [False] * 18
+    assert item["versions"][0]["model_size"] == "2.9" and item["versions"][29]["published"] == "2026-01-30"
+
+
 def test_a_shelf_of_the_store_asks_for_its_period_tag_and_creator(api, models, civitai):
     api("GET", "/modelforge/civitai/search?kind=loras&sort=Most%20Downloaded&period=Week&tag=style&creator=maker")
     query = civitai.requests[-1][1]
@@ -168,6 +204,7 @@ def test_a_model_page_of_the_store_has_its_texts_as_plain_text(api, models, civi
 def test_html_becomes_text():
     assert html_text("<p>a</p><p></p><p></p><div>b   c</div><ul><li>d</li><li><p>e</p></li></ul>") == "a\n\nb c\n\n• d\n• e"
     assert html_text("<style>p{}</style>x &amp; y<img src=x onerror=alert(1)>") == "x & y"
+    assert html_text("<pre>steps: 20\n  cfg: 4</pre><table><tr><th>Steps</th><td>20</td></tr></table>") == "steps: 20\ncfg: 4\n\nSteps 20"
     assert html_text(None) == html_text(5) == html_text("") == ""
     assert len(html_text("word " * 100_000)) == 20_000
 
@@ -581,6 +618,23 @@ def test_check_now_asks_about_every_known_model_and_says_when_it_cant(api, model
     monkeypatch.setattr(model_manager, "civitai_json", unreachable)
     status, text = api("POST", "/modelforge/civitai/updates", {"again": True})
     assert status == 502 and "could not be reached" in str(text)
+
+
+def test_check_now_says_how_many_models_civitai_did_not_answer_for(api, models, civitai, monkeypatch):
+    for number, name in enumerate("abcd"):
+        looked_up(models, f"{name}.safetensors", 30 + number, 1)
+    monkeypatch.setattr(model_manager, "UPDATES_AT_ONCE", 1)
+    real, calls = model_manager.civitai_json, []
+
+    async def first_only(*args):
+        calls.append(args)
+        if len(calls) > 1:
+            raise model_manager.web.HTTPBadGateway(text="no network")
+        return await real(*args)
+
+    monkeypatch.setattr(model_manager, "civitai_json", first_only)
+    status, answer = api("POST", "/modelforge/civitai/updates", {"again": True})
+    assert status == 200 and answer["checked"] == 1 and answer["unchecked"] == 3 and len(calls) == 3 # The fourth wasn't asked for any more.
 
 
 def test_news_no_page_got_is_told_to_the_next_one(api, models, civitai):

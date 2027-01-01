@@ -123,6 +123,12 @@ nodes and features, a patch for fixes. Each version is a [release on GitHub](htt
 
 ### Fixed
 
+- Civitai: a file with the same name as a version on Civitai, but known to be another one, was shown as that version, **✓ Installed**. A newer version
+  whose file has the old one's name could not be downloaded next to it ("already there"): now it gets the version's name added.
+- Renaming or moving a model left the loaders inside subgraphs with the old name.
+- **📋 Copy the file name** and a click on a trigger word said "Copied" also where the browser doesn't allow it.
+- The newer version downloaded from a model browser closed meanwhile didn't show in the other windows until they were opened again.
+- The **Blur NSFW** checkbox of the model browsers took half a row.
 - A 2.9B version and a 2B one of the same Civitai model (Turbo-ANIMA V3 and V4-29B) were taken as an older and a newer version of each other:
   🆕, ⧉ and Model info's versions now go by the model size in the version's name.
 - **Use these settings** didn't find samplers and prompts inside subgraphs or behind Reroute nodes, and the **Sampler preset** didn't follow a

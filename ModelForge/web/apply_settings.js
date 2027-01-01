@@ -77,7 +77,7 @@ function inputNode(node, name) {
   return source;
 }
 // Every node of the workflow, those inside subgraphs too (a subgraph used twice counted once).
-function allNodes(graph, found = new Set()) {
+export function allNodes(graph, found = new Set()) {
   for (const node of graph?.nodes ?? []) {
     if (found.has(node)) continue;
     found.add(node);
