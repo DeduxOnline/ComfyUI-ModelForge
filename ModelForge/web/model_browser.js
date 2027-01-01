@@ -410,7 +410,7 @@ export async function openBrowser(node, spec, target = targetOf(node, spec)) {
   // A row of the tree; path: a folder or one of VIEWS.
   const treeRow = (path, name, count, { title, depth = 0, before = [], type = "" }) => element("div", { class: `row ${type}${path === folder ? " sel" : ""}`, "data-path": path,
     style: `padding-left:${10 + depth * 12}px`, title, onclick: () => { folder = path; draw(); } }, ...before, element("span", { class: "name" }, name), element("span", { class: "muted" }, count));
-  const viewRow = ([path, view]) => treeRow(path, view.name, files.filter(view.test).length, { title: view.title, type: view.class });
+  const viewRow = ([path, view]) => treeRow(path, view.name, files.filter((entry) => view.test(entry)).length, { title: view.title, type: view.class });
   const treePart = (title, ...tools) => element("div", { class: "part" }, element("span", {}, title), ...tools);
   function drawTree() {
     const counts = new Map([["", files.length]]);
@@ -446,14 +446,15 @@ export async function openBrowser(node, spec, target = targetOf(node, spec)) {
       }
       return row;
     };
-    const worth = [...VIEWS].filter(([, view]) => view.look && files.some(view.test));
+    const worth = [...VIEWS].filter(([, view]) => view.look && files.some((entry) => view.test(entry)));
     tree.replaceChildren(treePart("Library"), folderRow(""), viewRow([FAVORITES, VIEWS.get(FAVORITES)]),
       ...(shown.length ? [treePart("Folders", ...tools), ...shown.map(folderRow)] : []),
       ...(worth.length ? [treePart("Worth a look"), ...worth.map(viewRow)] : []));
   }
   function draw() {
     indexFiles();
-    if (VIEWS.get(folder)?.look && !files.some(VIEWS.get(folder).test)) folder = ""; // Nothing left there: its row goes.
+    const view = VIEWS.get(folder);
+    if (view?.look && !files.some((entry) => view.test(entry))) folder = ""; // Nothing left there: its row goes.
     const bases = basesOf(files);
     const chosen = base.value;
     base.replaceChildren(element("option", { value: "" }, "All base models"),
