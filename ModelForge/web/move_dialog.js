@@ -1,7 +1,7 @@
-import { addStyleOnce, asking, element } from "./dom.js";
+import { addStyleOnce, asking, element, icon } from "./dom.js";
 import { addThemeStyle } from "./theme.js";
 
-// The folder picker of "⇄ Move" in the model browsers: the existing folders (the current one marked), the top folder, and a
+// The folder picker of "Move…" in the model browsers: the existing folders (the current one marked), the top folder, and a
 // field for a new folder (made by the move, a / for subfolders). Resolves with the folder ("" for the top folder), or null when cancelled.
 const STYLE = `
 .dfmv-back{z-index:10003}.dfmv{width:min(480px,92vw);display:flex;flex-direction:column}.dfmv .close{flex:none}
@@ -45,7 +45,7 @@ export function pickFolder({ title, folders, current = "" }) {
     back.addEventListener("mousedown", (event) => { if (event.target === back) done(null); });
     document.addEventListener("keydown", onKey, true);
     back.append(element("div", { class: "df-look df-win dfmv", role: "dialog", "aria-label": title },
-      element("div", { class: "df-win-head" }, element("h2", {}, title), element("button", { class: "close", title: "Cancel (Esc)", "aria-label": "Cancel", onclick: () => done(null) }, "✕")),
+      element("div", { class: "df-win-head" }, element("h2", {}, title), element("button", { class: "close", title: "Cancel (Esc)", "aria-label": "Cancel", onclick: () => done(null) }, icon("close"))),
       element("div", { class: "list" }, ...["", ...folders.filter(Boolean)].map(item)),
       element("div", { class: "new" }, field, move)));
     document.body.append(back);

@@ -7,7 +7,7 @@ import { BROWSERS, ORDERS, SORTS, basesOf, deleteNote, fetchList, fileActions, f
 import { compareModels, notesOf, twinsOf } from "./model_notes.js";
 import { request } from "./comfy.js";
 import { dragSource, dropTarget, pickFolder } from "./move_dialog.js";
-import { addStyleOnce, askConfirm, asking, background, element } from "./dom.js";
+import { addStyleOnce, askConfirm, asking, background, element, icon } from "./dom.js";
 import { blurSwitch } from "./media.js";
 import { compact } from "./civitai_meta.js";
 import { keepSize, recall, remember, scrollBack } from "./window_memory.js";
@@ -171,7 +171,7 @@ export async function openBrowser(node, spec, target = targetOf(node, spec)) {
       ...(spec.manage ? [element("button", { class: "batch-move", onclick: () => background(batchMove()) }, "Move…"),
         element("button", { class: "batch-delete", onclick: () => background(batchDelete()) }, "Delete")] : []),
       element("button", { class: "pick-all", title: "Pick every card shown (the search and filters apply)", onclick: () => { cardsByFile.forEach((_, file) => picked.add(file)); showPicked(); } }, "Pick all shown"),
-      element("button", { class: "pick-none", title: "Let go of the picked cards (Escape)", "aria-label": "Let go of the picked cards", onclick: clearPicked }, "✕"));
+      element("button", { class: "pick-none", title: "Let go of the picked cards (Escape)", "aria-label": "Let go of the picked cards", onclick: clearPicked }, icon("close")));
   }
   // The batch actions, one file after the other; what failed is named at the end, the rest is done.
   async function eachPicked(verb, step) {
@@ -265,7 +265,7 @@ export async function openBrowser(node, spec, target = targetOf(node, spec)) {
   // The rows of the tree that aren't folders, picked as one: what they show. The ones worth a look are only there when they have files.
   const FAVORITES = "\u0002favorites", DUPES = "\u0002dupes";
   const VIEWS = new Map([
-    [FAVORITES, { name: "Favorites", class: "favs", title: "Your favorites (☆ on a card)", test: (entry) => entry.favorite }],
+    [FAVORITES, { name: "Favorites", class: "favs", title: "Your favorites (the star on a card)", test: (entry) => entry.favorite }],
     ["\u0002updates", { name: "Updates", class: "only-updates", title: `The ${spec.plural} with a newer version on Civitai (known once looked up)`, test: (entry) => twins.hasUpdate(entry), look: true }],
     [DUPES, { name: "Duplicates", class: "only-dupes", title: `The ${spec.plural} that are the same file as another, or an older or newer version of one (known once looked up)`, test: (entry) => twins.hasTwin(entry), look: true }],
     ["\u0002fresh", { name: "Not looked up", class: "only-fresh", title: `The ${spec.plural} Civitai wasn't asked about yet: their name, base model, updates and duplicates aren't known`, test: (entry) => !entry.checked, look: true }],
@@ -274,10 +274,10 @@ export async function openBrowser(node, spec, target = targetOf(node, spec)) {
   function cardItems(entry) {
     const other = picked.size === 1 && !picked.has(entry.file) ? files.find((item) => item.file === [...picked][0]) : null;
     const extra = [
-      [picked.has(entry.file) ? "☑ Let go of it" : "☐ Pick it", () => togglePick(entry.file)],
-      ...(other ? [[`⇆ Compare with ${shortName(other.file)}`, () => compareModels(spec, other, entry)]] : []),
-      ...twins.copiesOf(entry).map((copy) => [`⧉ Compare with its copy ${shortName(copy.file)}`, () => compareModels(spec, entry, copy)]),
-      ...twins.versionsOf(entry).map((version) => [`⧉ Compare with the version ${shortName(version.file)}`, () => compareModels(spec, entry, version)]),
+      [picked.has(entry.file) ? "Let go of it" : "Pick it", () => togglePick(entry.file), "", picked.has(entry.file) ? "picked" : "box"],
+      ...(other ? [[`Compare with ${shortName(other.file)}`, () => compareModels(spec, other, entry), "", "compare"]] : []),
+      ...twins.copiesOf(entry).map((copy) => [`Compare with its copy ${shortName(copy.file)}`, () => compareModels(spec, entry, copy), "", "compare"]),
+      ...twins.versionsOf(entry).map((version) => [`Compare with the version ${shortName(version.file)}`, () => compareModels(spec, entry, version), "", "compare"]),
     ];
     return fileItems(spec, entry, { actions, say, update, newer: twins.hasUpdate(entry) && spec.civitai !== false, extra });
   }
@@ -294,7 +294,7 @@ export async function openBrowser(node, spec, target = targetOf(node, spec)) {
         element("div", { class: "title", title: name }, name),
         element("div", { class: "muted file", title: entry.file }, entry.file),
         element("div", { class: "muted facts" }, facts.join(" · ")),
-        ...(entry.settings ? [element("div", { class: "muted own", title: `Your recommended settings, from Model info: ${entry.settings}` }, `⚙ ${entry.settings}`)] : []),
+        ...(entry.settings ? [element("div", { class: "muted own", title: `Your recommended settings, from Model info: ${entry.settings}` }, icon("settings", 14), ` ${entry.settings}`)] : []),
         ...notesOf(spec, entry, twins, { say, update, downloadNewer }),
         element("div", { class: "buttons" }, ...(target?.model ? [use] : []), info, more)));
     if (spec.manage) dragSource(box, kind, entry.file);
@@ -434,8 +434,8 @@ export async function openBrowser(node, spec, target = targetOf(node, spec)) {
   back.append(dialog);
   dialog.append(
     element("div", { class: "top head" }, heading, search, blurToggle, keysButton(`${spec.title} Browser`, KEYS),
-      ...(spec.manage && spec.civitai !== false ? [element("button", { class: "go find", title: `Search Civitai and download ${spec.plural} into models/${kind}`, onclick: () => background(openStore(spec, read ? files : null, storeUse)) }, "＋ Find on Civitai")] : []),
-      element("button", { class: "close", title: "Close (Esc)", "aria-label": "Close", onclick: close }, "✕")),
+      ...(spec.manage && spec.civitai !== false ? [element("button", { class: "go find", title: `Search Civitai and download ${spec.plural} into models/${kind}`, onclick: () => background(openStore(spec, read ? files : null, storeUse)) }, icon("plus"), " Find on Civitai")] : []),
+      element("button", { class: "close", title: "Close (Esc)", "aria-label": "Close", onclick: close }, icon("close"))),
     element("div", { class: "main" }, element("div", { class: "side" }, tree, lookAll),
       element("div", { class: "cards" }, element("div", { class: "top filters" }, place, total, base, tagFilter, sort, sizeSlider(grid, "browser"), selectMode), batch, status, grid)));
   const last = recall(`browser.${kind}`);

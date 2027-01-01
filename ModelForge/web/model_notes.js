@@ -1,4 +1,4 @@
-import { addStyleOnce, asking, background, element, openLink } from "./dom.js";
+import { addStyleOnce, asking, background, element, icon, openLink } from "./dom.js";
 import { dateText } from "./civitai_meta.js";
 import { menuAt } from "./menu.js";
 import { askCivitai, pictureOf, shortName } from "./model_files.js";
@@ -49,7 +49,7 @@ export function notesOf(spec, entry, twins, { say, update, downloadNewer }) {
   if (twins.hasUpdate(entry)) {
     const { name, url } = entry.newer;
     notes.push(note("newer", `${name} is out`, `A newer version is on Civitai: ${name}`, (event) => menuAt(event.currentTarget, [
-      ...(spec.civitai === false ? [] : [[`⬇ Download ${name} next to it`, () => downloadNewer(entry)]]), [`See ${name} on Civitai ↗`, () => openLink(url)]])));
+      ...(spec.civitai === false ? [] : [[`Download ${name} next to it`, () => downloadNewer(entry), "", "download"]]), [`See ${name} on Civitai`, () => openLink(url), "", "out"]])));
   }
   const copies = twins.copiesOf(entry), versions = twins.versionsOf(entry);
   if (copies.length) notes.push(note("dupe", `Same file as ${copies.map((copy) => shortName(copy.file)).join(", ")}`, `The same file (the same hash) as ${copies.map((copy) => copy.file).join(", ")}: one of them can go. Click to compare`, () => compare(copies[0])));
@@ -82,7 +82,7 @@ export function compareModels(spec, a, b) {
   backdrop.addEventListener("mousedown", (event) => { if (event.target === backdrop) shut(); });
   document.addEventListener("keydown", onCompareKey, true);
   backdrop.append(element("div", { class: "df-look df-win dfcmp" },
-    element("div", { class: "df-win-head" }, element("h2", {}, `Compare ${spec.plural}`), element("button", { class: "close-compare", title: "Close (Esc)", "aria-label": "Close", onclick: shut }, "✕")),
+    element("div", { class: "df-win-head" }, element("h2", {}, `Compare ${spec.plural}`), element("button", { class: "close-compare", title: "Close (Esc)", "aria-label": "Close", onclick: shut }, icon("close"))),
     ...(a.sha256 && a.sha256 === b.sha256 ? [element("div", { class: "same" }, "The same file (the same hash) under two names: one of them can go.")] : []),
     element("table", {}, element("tr", {}, element("th"), element("td", {}, picture(a)), element("td", {}, picture(b))),
       ...facts.map(([label, value]) => element("tr", { class: value(a) === value(b) ? "" : "diff" }, element("th", {}, label), element("td", {}, value(a)), element("td", {}, value(b)))))));

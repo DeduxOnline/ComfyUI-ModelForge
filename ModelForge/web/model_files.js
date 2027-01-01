@@ -5,19 +5,19 @@ import { allNodes } from "./apply_settings.js";
 import { startDownload, watchDownloads } from "./civitai.js";
 import { request } from "./comfy.js";
 import { pickFolder } from "./move_dialog.js";
-import { askConfirm, askText, background, element, openLink } from "./dom.js";
+import { askConfirm, askText, background, element, icon, openLink } from "./dom.js";
 import { civitaiMedia } from "./media.js";
 
 // The model files, for the model browsers (model_browser.js) and the sidebar panel (model_panel.js): the kinds, which list of a node takes a kind,
 // what the server knows of the files, and what is done with them (rename, move, delete and their ↶ Undo, the star, the newer version).
 export const BROWSERS = [
-  { kind: "loras", icon: "🎴", title: "LoRA", one: "LoRA", plural: "LoRAs", widget: /lora/i, manage: true },
-  { kind: "checkpoints", icon: "🗃️", title: "Checkpoint", one: "checkpoint", plural: "checkpoints", widget: /ckpt|checkpoint/i, manage: true },
-  { kind: "diffusion_models", icon: "🧊", title: "Diffusion Model", one: "diffusion model", plural: "diffusion models", widget: /unet|diffusion/i, manage: true,
+  { kind: "loras", icon: "layers", title: "LoRA", one: "LoRA", plural: "LoRAs", widget: /lora/i, manage: true },
+  { kind: "checkpoints", icon: "package", title: "Checkpoint", one: "checkpoint", plural: "checkpoints", widget: /ckpt|checkpoint/i, manage: true },
+  { kind: "diffusion_models", icon: "grid", title: "Diffusion Model", one: "diffusion model", plural: "diffusion models", widget: /unet|diffusion/i, manage: true,
     civitaiHint: "Civitai lists diffusion models as Checkpoints: pick a version whose file is the diffusion model alone (often marked fp8, unet or \"model only\"); a full checkpoint belongs in the Checkpoint Browser." },
-  { kind: "text_encoders", icon: "🔤", title: "Text Encoder", one: "text encoder", plural: "text encoders", widget: /clip|text_encoder/i, skip: /vision/i,
+  { kind: "text_encoders", icon: "text", title: "Text Encoder", one: "text encoder", plural: "text encoders", widget: /clip|text_encoder/i, skip: /vision/i,
     manage: true, civitai: false },
-  { kind: "vae", icon: "🎨", title: "VAE", one: "VAE", plural: "VAEs", widget: /vae/i, manage: true },
+  { kind: "vae", icon: "picture", title: "VAE", one: "VAE", plural: "VAEs", widget: /vae/i, manage: true },
 ];
 
 // The choices of a list widget, as names. The frontend keeps them as an array, but also takes a function or an object (its keys), and other
@@ -148,13 +148,13 @@ export async function askCivitai(spec, entry, { say, update }) {
 export function fileItems(spec, entry, { actions, say, update, newer = false, extra = [] }) {
   const { renameFile, moveFile, deleteFile, setFavorite, downloadNewer } = actions;
   return [
-    ["🛈 Info", () => infoThen(spec.kind, entry.file, async () => update((await fetchList(spec.kind, entry.file))[0]))],
-    [entry.checked ? "↻ Look up on Civitai again" : "🔍 Look up on Civitai", () => askCivitai(spec, entry, { say, update })],
-    ...(entry.url ? [["Civitai ↗", () => openLink(entry.url)]] : []),
-    [entry.favorite ? "☆ Remove the star" : "★ Add to favorites", () => setFavorite(entry, !entry.favorite)],
-    ["📋 Copy the file name", () => copyText(entry.file, say)],
-    ...(newer ? [[`⬇ Download ${entry.newer.name} next to it`, () => downloadNewer(entry), "The newer version from Civitai, into the same folder; then the old one can go"]] : []),
-    ...extra, "-", ["✎ Rename…", () => renameFile(entry)], ["⇄ Move…", () => moveFile(entry)], ["🗑 Delete", () => deleteFile(entry)],
+    ["Info", () => infoThen(spec.kind, entry.file, async () => update((await fetchList(spec.kind, entry.file))[0])), "", "info"],
+    [entry.checked ? "Look up on Civitai again" : "Look up on Civitai", () => askCivitai(spec, entry, { say, update }), "", entry.checked ? "refresh" : "search"],
+    ...(entry.url ? [["Open on Civitai", () => openLink(entry.url), "", "out"]] : []),
+    [entry.favorite ? "Remove from favorites" : "Add to favorites", () => setFavorite(entry, !entry.favorite), "", entry.favorite ? "favorite" : "star"],
+    ["Copy the file name", () => copyText(entry.file, say), "", "copy"],
+    ...(newer ? [[`Download ${entry.newer.name} next to it`, () => downloadNewer(entry), "The newer version from Civitai, into the same folder; then the old one can go", "download"]] : []),
+    ...extra, "-", ["Rename…", () => renameFile(entry), "", "rename"], ["Move…", () => moveFile(entry), "", "move"], ["Delete", () => deleteFile(entry), "", "trash"],
   ];
 }
 
@@ -163,18 +163,18 @@ export function pictureOf(spec, entry, setFavorite) {
   const { kind } = spec;
   const box = element("div", { class: "pic" });
   const url = entry.preview ? api.apiURL(`/modelforge/model-preview?kind=${kind}&file=${encodeURIComponent(entry.file)}&t=${entry.mtime}`) : entry.image?.url;
-  if (!url) box.append(element("span", { class: "none" }, spec.icon));
+  if (!url) box.append(element("span", { class: "none" }, icon(spec.icon, 40)));
   else {
     // Civitai's pictures, also the one a download saved as the preview: R and up blurred (Blur NSFW), a video waits for ▶. A preview of yours never is.
     const { wrapper, media } = civitaiMedia(url, entry.preview ? { nsfwLevel: entry.preview_level } : entry.image, { video: !entry.preview && entry.image?.type === "video" });
-    media.addEventListener("error", () => wrapper.replaceWith(element("span", { class: "none", title: "The preview could not be loaded" }, spec.icon)));
+    media.addEventListener("error", () => wrapper.replaceWith(element("span", { class: "none", title: "The preview could not be loaded" }, icon(spec.icon, 40))));
     box.append(wrapper);
   }
   if (entry.base_model) {
     box.append(element("span", { class: "base" }, entry.base_model));
   }
-  box.append(element("button", { class: "fav" + (entry.favorite ? " on" : ""), title: entry.favorite ? "A favorite: click to remove the star" : "Add to favorites",
-    onclick: (event) => { event.stopPropagation(); background(setFavorite(entry, !entry.favorite)); } }, entry.favorite ? "★" : "☆"));
+  box.append(element("button", { class: "fav" + (entry.favorite ? " on" : ""), "aria-label": "Favorite", "aria-pressed": String(!!entry.favorite), title: entry.favorite ? "A favorite: click to remove the star" : "Add to favorites",
+    onclick: (event) => { event.stopPropagation(); background(setFavorite(entry, !entry.favorite)); } }, icon(entry.favorite ? "favorite" : "star")));
   return box;
 }
 
@@ -294,7 +294,7 @@ export function fileActions(spec, { files, reload, update, follow, say }) {
     });
     if (job.status !== "done") return say(`${entry.newer.name}: ${job.error || job.status}.`);
     await reload();
-    say(`Downloaded ${job.file} next to ${entry.file}.`, undefined, [`🗑 Delete the old ${shortName(entry.file)}`, () => deleteFile(entry)]);
+    say(`Downloaded ${job.file} next to ${entry.file}.`, undefined, [`Delete the old ${shortName(entry.file)}`, () => deleteFile(entry)]);
   }
   return { renameFile, moveFile, deleteFile, removeFile, restore, setFavorite, downloadNewer, ownDownloads };
 }

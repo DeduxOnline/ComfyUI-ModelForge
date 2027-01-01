@@ -330,7 +330,7 @@ async def civitai_json(path, params=()):
             if response.status == 404:
                 raise web.HTTPNotFound(text="Civitai: not found.")
             if response.status in (401, 403):
-                raise web.HTTPForbidden(text="Civitai refused the request: check the API key (🔑).")
+                raise web.HTTPForbidden(text="Civitai refused the request: check the API key (in the Civitai store).")
             if response.status == 400: # A filter Civitai doesn't know (a base model name...): its message says which.
                 raise web.HTTPBadRequest(text=f"Civitai refused the search: {(await read_text(response, 3000, cut=True))[:300]}")
             response.raise_for_status()
@@ -425,7 +425,7 @@ async def store_page(kind, model_id):
     return with_installed(answer, index)
 
 
-# The Civitai pages of the models already looked up, asked again when ComfyUI's page opens (web/updates.js), so a newer version shows (🆕) before
+# The Civitai pages of the models already looked up, asked again when ComfyUI's page opens (web/updates.js), so a newer version shows before
 # anyone asks for it. Many pages in one request, and nothing is hashed: a file never looked up is left out.
 def pages_to_ask(again=False): # again: also the ones asked in the last hours.
     pages, here = {}, set() # Model id -> the files of that model; the versions that are here.
@@ -577,7 +577,7 @@ async def run_download(job, version, file, url):
         headers = await in_thread(auth_headers, url)
         async with session(total=None, sock_connect=30, sock_read=120) as client, client.get(url, headers=headers) as response:
             if response.status in (401, 403):
-                raise DownloadError("Civitai wants an API key for this download: add yours with 🔑 API key (Civitai → Account settings → API keys).")
+                raise DownloadError("Civitai wants an API key for this download: add yours with API key in the store (Civitai → Account settings → API keys).")
             response.raise_for_status()
             if response.content_type.startswith("text/html"):
                 raise DownloadError("Civitai answered with a web page instead of the file: the download may need an API key or early access.")

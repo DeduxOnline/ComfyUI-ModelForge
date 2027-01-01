@@ -263,7 +263,7 @@ def browser_entry(kind, name, path, folder_files):
     return {
         "file": name,
         "sha256": (info.get("sha256") or "") if current else "", # Known once looked up: the browsers find duplicates by it.
-        "favorite": info.get("favorite") is True, # ★ in the browsers: kept whatever the file's state, like your notes.
+        "favorite": info.get("favorite") is True, # The star in the browsers: kept whatever the file's state, like your notes.
         "size": stat.st_size,
         "mtime": stat.st_mtime,
         "preview": preview is not None,
@@ -362,7 +362,7 @@ def register_routes():
         if not preview:
             raise web.HTTPNotFound(text="Model browser: no local preview.")
         return web.FileResponse(preview, headers={"Cache-Control": "max-age=300"})
-    # ★ Favorites of the model browsers: a flag in the model's info file, so it moves and goes with the file (rename, move, delete).
+    # Favorites of the model browsers: a flag in the model's info file, so it moves and goes with the file (rename, move, delete).
     @routes.post("/modelforge/model-favorite")
     async def save_model_favorite(request):
         body = await json_body(request)

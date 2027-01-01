@@ -1,5 +1,5 @@
 import { app } from "../../scripts/app.js";
-import { addStyleOnce, askConfirm, asking, askText, background, element, openLink } from "./dom.js";
+import { addStyleOnce, askConfirm, asking, askText, background, element, icon, openLink } from "./dom.js";
 import { sizeSlider } from "./card_size.js";
 import { pollDownloads, startDownload, stopDownload, watchDownloads } from "./civitai.js";
 import { textPart } from "./civitai_meta.js";
@@ -81,7 +81,7 @@ function pickVersion(versions, base) {
   const usable = versions.filter((version) => version.file);
   return newest(usable.filter((version) => version.base_model === base)) ?? newest(usable) ?? versions[0];
 }
-// An older version that is here, for the same base model and model size: then the button says Update. The same rule as the server's for 🆕
+// An older version that is here, for the same base model and model size: then the button says Update. The same rule as the server's for a newer version
 // (model_info.newer_version): a version that names no size can be for yours.
 function olderHere(versions, version, installedAs) {
   return newest(versions.filter((other) => other.base_model === version.base_model && ["", other.model_size ?? ""].includes(version.model_size ?? "")
@@ -98,7 +98,7 @@ const coverOf = (versions, version) => version?.images[0] ?? versions.find((othe
 const withoutNSFW = (page) => ({ ...page, versions: page.versions.map((version) => ({ ...version, images: version.images.filter((image) => (image.nsfwLevel ?? 1) < 4) })) });
 const slashes = (file) => file.replaceAll("\\", "/");
 const short = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
-const counts = (item) => `👍 ${short.format(item.likes)} · ⬇ ${short.format(item.downloads)}`;
+const counts = (item) => [icon("like", 14), ` ${short.format(item.likes)} · `, icon("download", 14), ` ${short.format(item.downloads)}`];
 const options = (select, entries, value) => {
   select.replaceChildren(...entries.map(([key, label]) => element("option", { value: key }, label)));
   select.value = value;
@@ -125,7 +125,7 @@ export async function openStore(spec, files, usesOf = () => null) {
   const nsfw = element("input", { type: "checkbox" });
   const folderList = element("datalist", { id: "dfcv-folders" });
   const folder = element("input", { placeholder: "(top folder)", list: "dfcv-folders" });
-  const keyButton = element("button", { title: "Some models can only be downloaded with your Civitai API key (Civitai → Account settings → API keys)" }, "🔑 API key");
+  const keyButton = element("button", { title: "Some models can only be downloaded with your Civitai API key (Civitai → Account settings → API keys)" }, icon("key"), " API key");
   const { status, say } = statusLine();
   const hint = element("div", { class: "muted hint in-store" });
   const dialog = element("div", { class: "dfcv" });
@@ -350,7 +350,7 @@ export async function openStore(spec, files, usesOf = () => null) {
 
   function pictureOf(image, onClick) {
     const box = element("div", { class: "pic", onclick: onClick });
-    const nothing = () => element("span", { class: "none" }, spec.icon);
+    const nothing = () => element("span", { class: "none" }, icon(spec.icon, 40));
     if (!image) box.append(nothing());
     else {
       const { wrapper, media } = civitaiMedia(image.url, image); // R and up blurred (Blur NSFW), a video waits for ▶.
@@ -366,7 +366,7 @@ export async function openStore(spec, files, usesOf = () => null) {
     return element("div", { class: "card" }, pic, element("div", { class: "body" },
       element("button", { class: "link title", title: item.name, onclick: openPage }, item.name),
       element("div", { class: "muted" }, item.creator ? `by ${item.creator}` : ""),
-      element("div", { class: "muted" }, [counts(item), version?.file && sizeText(version.file.size), version?.early_access && "early access"].filter(Boolean).join(" · ")),
+      element("div", { class: "muted" }, ...counts(item), ...[version?.file && sizeText(version.file.size), version?.early_access && "early access"].filter(Boolean).map((fact) => ` · ${fact}`)),
       ...(spec.civitaiHint && version?.file ? [element("div", { class: "muted file" }, version.file.name)] : []), // The hint says to go by it.
       actionOf(view, item, () => version)));
   }
@@ -505,13 +505,13 @@ export async function openStore(spec, files, usesOf = () => null) {
     view.actions.push(showFiles);
     const deleting = (file) => {
       const entry = entryOf(spec, file);
-      return entry ? [element("button", { class: "delete", title: `Delete ${file}`, onclick: () => background(actionsOf(spec).deleteFile(entry)) }, "🗑 Delete")] : [];
+      return entry ? [element("button", { class: "delete", title: `Delete ${file}`, onclick: () => background(actionsOf(spec).deleteFile(entry)) }, icon("trash"), " Delete")] : [];
     };
     const facts = [version?.file?.size && sizeText(version.file.size), version?.published.slice(0, 10), version?.early_access && "early access (may need your API key)"].filter(Boolean).join(" · ");
     return element("div", { class: "page-head" }, pictureOf(coverOf(page.versions, version)),
       element("div", { class: "who" }, element("h3", {}, page.name),
         ...(page.creator ? [element("button", { class: "link creator", onclick: () => open(listView({ title: `By ${page.creator}`, creator: page.creator })) }, `by ${page.creator}`)] : []),
-        element("div", {}, counts(page)),
+        element("div", {}, ...counts(page)),
         element("div", { class: "chips tags" }, ...page.tags.map((tag) => element("button", { title: `More with the tag ${tag}`, onclick: () => open(listView({ title: `Tag: ${tag}`, tag })) }, tag)))),
       element("div", { class: "install" }, element("label", { class: "muted" }, "Version", versions), actionOf(view, page, () => version, deleting), element("div", { class: "muted" }, facts), fileName,
         element("button", { class: "link out", onclick: () => openLink(page.url + (version ? `?modelVersionId=${version.id}` : "")) }, "Open on Civitai ↗")));
@@ -527,7 +527,7 @@ export async function openStore(spec, files, usesOf = () => null) {
   async function showKey() {
     try {
       const key = await request("/modelforge/civitai/key");
-      keyButton.textContent = key.set ? "🔑 API key ✓" : "🔑 API key";
+      keyButton.replaceChildren(icon("key"), key.set ? " API key ✓" : " API key");
       keyButton.dataset.source = key.source ?? "";
     } catch { /* The search still works without it. */ }
   }
@@ -637,7 +637,7 @@ export async function openStore(spec, files, usesOf = () => null) {
   cardSize.classList.add("not-updates");
   dialog.append(
     element("div", { class: "top head" }, element("h2", {}, "Civitai store"), element("div", { class: "sections" }, ...sections),
-      element("div", { class: "search not-updates" }, query, element("button", { class: "in-store", onclick: search }, "Search")), element("div", { class: "tools" }, keyButton, element("button", { class: "close", title: "Close (Esc)", "aria-label": "Close", onclick: close }, "✕"))),
+      element("div", { class: "search not-updates" }, query, element("button", { class: "in-store", onclick: search }, "Search")), element("div", { class: "tools" }, keyButton, element("button", { class: "close", title: "Close (Esc)", "aria-label": "Close", onclick: close }, icon("close")))),
     element("div", { class: "top" }, ...tabs, element("span", { class: "gap" }), baseSelect, element("label", { class: "in-store", title: "Also show models Civitai marks as NSFW" }, nsfw, "NSFW"), blurToggle, cardSize),
     element("div", { class: "top note" }, backButton, status, element("label", { class: "muted in-store" }, "Save to folder:", folder), folderList),
     hint, place, jobsBox);

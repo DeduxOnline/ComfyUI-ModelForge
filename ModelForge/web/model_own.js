@@ -1,4 +1,4 @@
-import { background, element } from "./dom.js";
+import { background, element, icon } from "./dom.js";
 import { showMenu, withMenu } from "./menu.js";
 import { request } from "./comfy.js";
 import { BROWSERS, ORDERS, SORTS, basesOf, fileItems, foldersOf, hasUpdate, inFolder, infoThen, fetchList, matchesSearch, modelsChanged, pictureOf, shortName, sizeText } from "./model_files.js";
@@ -63,7 +63,7 @@ export function ownViews(store) {
     const change = (name, value) => { filters[name] = value; view.draw(); };
     const select = (name, title) => element("select", { title, onchange: (event) => change(name, event.target.value) });
     const base = select("base", "Base model of my models"), folder = select("folder", "Folder"), sort = select("sort", "Order of my models");
-    const favorites = element("button", { title: "Show only your favorites", onclick: () => change("favorites", !filters.favorites) }, "★");
+    const favorites = element("button", { title: "Show only your favorites", "aria-label": "Favorites", onclick: () => change("favorites", !filters.favorites) }, icon("favorite"));
     const total = element("h3", {}), grid = element("div", { class: "grid" });
     store.options(sort, SORTS, filters.sort);
     const choices = (box, first, values, name) => {
@@ -92,7 +92,7 @@ export function ownViews(store) {
   const listed = (spec) => store.filesOf(spec).filter((entry) => hasUpdate(entry, store.filesOf(spec)) || (entry.newer && store.justInstalled(spec, entry.newer.id)));
   function updateRow(view, spec, entry) {
     const openIt = () => openEntry(spec, entry, newerVersion(entry));
-    const old = () => [element("button", { class: "delete-old", title: `Delete ${entry.file}`, onclick: () => background(store.actionsOf(spec).deleteFile(entry)) }, "🗑 Delete the old one")];
+    const old = () => [element("button", { class: "delete-old", title: `Delete ${entry.file}`, onclick: () => background(store.actionsOf(spec).deleteFile(entry)) }, icon("trash"), " Delete the old one")];
     return element("div", { class: "update", "data-file": entry.file }, filePicture(spec, entry, openIt), element("div", { class: "who" },
       element("button", { class: "link title", title: "What's new", onclick: openIt }, entry.name || shortName(entry.file)),
       element("div", { class: "news", title: entry.newer.notes }, "→ ", element("strong", {}, entry.newer.name), entry.newer.notes ? ` · ${entry.newer.notes}` : ""), element("div", { class: "muted" }, `${entry.file} · ${sizeText(entry.size)}`)), updateOf(view, spec, entry, old));
@@ -100,7 +100,7 @@ export function ownViews(store) {
   function updatesView() {
     const view = store.newView({ own: "updates" });
     const rows = element("div", { class: "updates" }), title = element("h3", {}), note = element("div", { class: "muted" });
-    const check = element("button", { class: "check", title: "Ask Civitai about every model already looked up", onclick: () => background(ask()) }, "↻ Check now");
+    const check = element("button", { class: "check", title: "Ask Civitai about every model already looked up", onclick: () => background(ask()) }, icon("refresh"), " Check now");
     async function ask() {
       check.disabled = true;
       store.say("Asking Civitai about your models…");

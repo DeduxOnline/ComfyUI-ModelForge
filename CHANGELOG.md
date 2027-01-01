@@ -8,6 +8,7 @@ nodes and features, a patch for fixes. Each version is a [release on GitHub](htt
 ## [Unreleased]
 
 ### Added
+- Drawn one-color icons in place of the emoji in the menus, cards and the store: they follow the palette and look the same on every system.
 - A **ModelForge** tab in ComfyUI's sidebar: your LoRAs, checkpoints, diffusion models, text encoders and VAEs as small cards beside the canvas, with
   search, filters and favorites. A click puts a model in the selected node; a card dragged onto the canvas goes into the loader under it, or
   into a new one. Its right-click menu (or ⋯) has Model info, the Civitai lookup, rename, move and delete with ↶ Undo; **Browser** opens the whole model browser. A line

@@ -109,14 +109,14 @@ for (const vue of [true, false]) {
       await page.keyboard.press("Escape");
     });
 
-    test("A card's ↻ Look up on Civitai again asks Civitai again", async ({ page }) => {
+    test("A card's Look up on Civitai again asks Civitai again", async ({ page }) => {
       const [loader] = await addNodes(page, [{ type: "LoraLoader" }]);
       await clickMenu(page, loader, "ModelForge.ModelBrowser", "LoRAs");
       const card = page.locator(".dflb .card", { hasText: "flux_film" }), fresh = card.locator(".note.fresh");
       await expect(card).toBeVisible();
       if (await fresh.count()) await fresh.click(); // Not looked up yet on this server.
       await expect(fresh).toHaveCount(0);
-      const [request] = await Promise.all([page.waitForRequest((sent) => sent.url().includes("/modelforge/model-info?")), cardMenu(page, card, "↻ Look up on Civitai again")]);
+      const [request] = await Promise.all([page.waitForRequest((sent) => sent.url().includes("/modelforge/model-info?")), cardMenu(page, card, "Look up on Civitai again")]);
       expect(request.url()).toContain("refresh=1");
       await page.keyboard.press("Escape");
     });
@@ -170,13 +170,13 @@ for (const vue of [true, false]) {
       try {
         const [loader] = await addNodes(page, [{ type: "LoraLoader" }]);
         await clickMenu(page, loader, "ModelForge.ModelBrowser", "LoRAs");
-        await cardMenu(page, page.locator(".dflb .card", { hasText: "one.safetensors" }), "⇄ Move…");
+        await cardMenu(page, page.locator(".dflb .card", { hasText: "one.safetensors" }), "Move…");
         const picker = page.locator(".dfmv");
         await expect(picker.locator(`.item[data-folder="${top}/a"]`)).toHaveClass(/here/); // Where it is now.
         await picker.locator(`.item[data-folder="${top}/b"]`).click();
         await expect(page.locator(".dflb .status")).toContainText(`Moved ${top}/a/one.safetensors to ${top}/b/one.safetensors`);
         expect(fs.existsSync(loras(top, "b", "one.safetensors")) && !fs.existsSync(loras(top, "a"))).toBe(true); // The empty folder went too.
-        await cardMenu(page, page.locator(".dflb .card", { hasText: "one.safetensors" }), "⇄ Move…");
+        await cardMenu(page, page.locator(".dflb .card", { hasText: "one.safetensors" }), "Move…");
         await expect(picker.locator("button.go")).toBeDisabled(); // Nowhere to move to yet.
         await picker.locator("input").fill(`${top}/b/`); // Where it is already.
         await expect(picker.locator("button.go")).toBeDisabled();
@@ -187,7 +187,7 @@ for (const vue of [true, false]) {
         await page.locator(".dflb .card", { hasText: "two.safetensors" }).dragTo(page.locator(`.dflb .tree .row[data-path="${top}"]`));
         await expect(page.locator(".dflb .status")).toContainText(`Moved ${top}/b/two.safetensors to ${top}/two.safetensors`);
         expect(fs.existsSync(loras(top, "two.safetensors"))).toBe(true);
-        await cardMenu(page, page.locator(".dflb .card", { hasText: "two.safetensors" }), "⇄ Move…");
+        await cardMenu(page, page.locator(".dflb .card", { hasText: "two.safetensors" }), "Move…");
         await page.keyboard.press("Escape"); // Cancels the picker only.
         await expect(picker).toHaveCount(0);
         await expect(page.locator(".dflb")).toHaveCount(1);
@@ -197,13 +197,13 @@ for (const vue of [true, false]) {
       }
     });
 
-    test("LoRA Browser favorites: ☆ stars a LoRA, Favorites shows only them, and they stay", async ({ page }) => {
+    test("LoRA Browser favorites: the star marks a LoRA, Favorites shows only them, and they stay", async ({ page }) => {
       const [loader] = await addNodes(page, [{ type: "LoraLoader" }]);
       await clickMenu(page, loader, "ModelForge.ModelBrowser", "LoRAs");
       const ink = page.locator(".dflb .card", { hasText: "ink.safetensors" });
       await expect(page.locator(`.dflb .tree .row.favs`)).toContainText("Favorites0");
       await ink.locator(".fav").click();
-      await expect(ink.locator(".fav")).toHaveText("★");
+      await expect(ink.locator(".fav")).toHaveClass(/\bon\b/);
       await page.locator(".dflb .tree .row.favs").click();
       await expect(page.locator(".dflb .card")).toHaveCount(1);
       await expect(page.locator(".dflb .card")).toContainText("ink.safetensors");
@@ -288,7 +288,7 @@ for (const vue of [true, false]) {
         await page.keyboard.press("Escape");
         await browser.locator('.tree .row[data-path=""]').click();
         await card("a").click({ button: "right" }); // The card's menu: compare with its copy.
-        await page.locator(".df-menu button", { hasText: "⧉ Compare with its copy" }).click();
+        await page.locator(".df-menu button", { hasText: "Compare with its copy" }).click();
         const compared = page.locator(".dfcmp");
         await expect(compared.locator(".same")).toContainText("The same file");
         await expect(compared.locator("tr.diff th")).toHaveText(["File"]);
@@ -310,7 +310,7 @@ for (const vue of [true, false]) {
         await expect(status).toContainText(`to ${top}/c2.safetensors`);
         await card("c2").locator(".title").click({ modifiers: ["ControlOrMeta"] });
         await page.keyboard.press("Shift+F10");
-        await expect(page.locator(".df-menu button", { hasText: "🗑 Delete" })).toBeVisible();
+        await expect(page.locator(".df-menu button", { hasText: "Delete" })).toBeVisible();
         await page.keyboard.press("Escape"); // The menu first.
         await expect(page.locator(".df-menu")).toHaveCount(0);
         await page.keyboard.press("Delete");
@@ -352,9 +352,9 @@ for (const vue of [true, false]) {
         await browser.locator(".tree .only-updates").click(); // Only the ones with a newer version.
         expect(await cardTitles(page)).toEqual(["Ink - v2 [Illustrious]"]);
         await browser.locator(".card", { hasText: "Ink - v2" }).click({ button: "right" });
-        await page.locator(".df-menu button", { hasText: "⬇ Download v3 next to it" }).click();
+        await page.locator(".df-menu button", { hasText: "Download v3 next to it" }).click();
         await expect(status).toContainText("Downloaded style/ink_v3.safetensors next to style/ink.safetensors.");
-        await expect(status.locator("button.more-action")).toHaveText("🗑 Delete the old ink"); // Offered, not done.
+        await expect(status.locator("button.more-action")).toHaveText("Delete the old ink"); // Offered, not done.
         expect(fs.readFileSync(loras("style", "ink_v3.safetensors"), "utf8")).toBe("ink lora v3");
         // Both versions here: no update any more, they are shown like duplicates, the newer one first.
         await expect(browser.locator(".tree .only-updates")).toHaveCount(0);
@@ -454,12 +454,12 @@ for (const vue of [true, false]) {
         await answerQuestions(page, () => "e2ekey2026", 1);
         await key.press("Enter", { delay: 200 }); // The Enter that asks for the key doesn't answer the question when it is let go.
         await expect(dialog.locator(".status")).toHaveText("API key saved.");
-        await expect(key).toHaveText("🔑 API key ✓");
+        await expect(key).toHaveText("API key ✓");
       } finally {
         await answerQuestions(page, ({ prompt }) => (prompt ? "" : true), 2); // Empty, and yes: remove it.
         await key.click();
         await expect(dialog.locator(".status")).toHaveText("API key removed.");
-        await expect(key).toHaveText("🔑 API key");
+        await expect(key).toHaveText("API key");
       }
     });
 
@@ -508,18 +508,18 @@ for (const vue of [true, false]) {
       await expect.poll(() => page.evaluate((id) => window.app.graph.getNodeById(id).widgets.find((widget) => widget.name === "lora_name").options.values.join("|"), loader))
         .toContain("neon_glow_v1.safetensors"); // Load LoRA's list has it without a restart.
       await answerQuestions(page, ({ prompt }) => (prompt ? `${folder}_moved/neon` : true));
-      await cardMenu(page, card, "✎ Rename…");
+      await cardMenu(page, card, "Rename…");
       await expect(page.locator(".dflb .status")).toContainText(`to ${folder}_moved/neon.safetensors`);
       expect(fs.existsSync(loras(folder))).toBe(false);
       expect(fs.readdirSync(loras(`${folder}_moved`)).sort()).toEqual(["neon.preview.png", "neon.safetensors"]);
       await expect(page.locator(".dflb .card", { hasText: "Neon - v1" })).toContainText(`${folder}_moved/neon.safetensors`); // Its Civitai data moved too.
-      await cardMenu(page, page.locator(".dflb .card", { hasText: "Neon - v1" }), "🗑 Delete");
+      await cardMenu(page, page.locator(".dflb .card", { hasText: "Neon - v1" }), "Delete");
       await expect(page.locator(".dflb .status")).toContainText(`Deleted ${folder}_moved/neon.safetensors`);
       await page.locator(".dflb .status button.undo").click(); // ↶ Undo: back, with its preview and Civitai data.
       await expect(page.locator(".dflb .status")).toContainText("Brought back 1 LoRA.");
       expect(fs.readdirSync(loras(`${folder}_moved`)).sort()).toEqual(["neon.preview.png", "neon.safetensors"]);
       await expect(page.locator(".dflb .card", { hasText: "Neon - v1" })).toBeVisible();
-      await cardMenu(page, page.locator(".dflb .card", { hasText: "Neon - v1" }), "🗑 Delete");
+      await cardMenu(page, page.locator(".dflb .card", { hasText: "Neon - v1" }), "Delete");
       await expect(page.locator(".dflb .status")).toContainText(`Deleted ${folder}_moved/neon.safetensors`);
       await expect(page.locator(".dflb .card", { hasText: "Neon" })).toHaveCount(0);
       expect(fs.existsSync(loras(`${folder}_moved`))).toBe(false);
@@ -719,7 +719,7 @@ for (const vue of [true, false]) {
       await card.locator("button", { hasText: /^Use$/ }).click();
       await expect.poll(() => widgetValue(page, loader, "ckpt_name")).toMatch(new RegExp(`${folder}[\\\\/]studio_xl\\.safetensors`));
       await answerQuestions(page);
-      await cardMenu(page, card, "🗑 Delete");
+      await cardMenu(page, card, "Delete");
       await expect(page.locator(".dflb .status")).toContainText(`Deleted ${folder}/studio_xl.safetensors`);
       expect(fs.existsSync(checkpoints(folder))).toBe(false);
       await page.keyboard.press("Escape");
@@ -772,7 +772,7 @@ for (const vue of [true, false]) {
       await expect(ink.locator(".facts")).toContainText("2.8K likes");
       await expect(ink.locator(".note.newer")).toHaveText("v3 is out");
       await ink.locator(".note.newer").click(); // It asks: the download, or the version's page.
-      await expect(page.locator(".df-menu button")).toHaveText(["⬇ Download v3 next to it", "See v3 on Civitai ↗"]);
+      await expect(page.locator(".df-menu button")).toHaveText(["Download v3 next to it", "See v3 on Civitai"]);
       const opened = page.context().waitForEvent("page");
       await page.locator(".df-menu button", { hasText: "See v3" }).click();
       const civitai = await opened;
@@ -800,7 +800,7 @@ for (const vue of [true, false]) {
       const id = await page.evaluate(() => window.app.graph.nodes.at(-1).id);
       await clickMenu(page, id, "ModelForge.ModelInfo", "Model info");
       await expect(page.locator(".dfmi .tags .tag")).toHaveText(["anime", "ink", "lineart"]);
-      await expect(page.locator(".dfmi .stat").first()).toHaveText("👍 2.8K");
+      await expect(page.locator(".dfmi .stat").first()).toHaveText("2.8K");
       await expect(page.locator(".dfmi .mine")).toHaveText("✓ v2");
       await expect(page.locator(".dfmi .version")).toHaveText(["v3"]);
       await expect(page.locator(".dfmi .update button.go")).toHaveText("Update to v3");
@@ -960,7 +960,7 @@ for (const vue of [true, false]) {
         await card("c").locator(".note.fresh").click();
         await expect(page.locator(".dfsb .status")).toContainText("c: not on Civitai.");
         await expect(card("c").locator(".note")).toHaveCount(0);
-        await cardMenu(page, card("c"), "⇄ Move…");
+        await cardMenu(page, card("c"), "Move…");
         await expect(page.locator(".dfmv .item.here")).toHaveAttribute("data-folder", top);
         await page.locator(".dfmv .close").click();
         await expect(page.locator(".dfmv")).toHaveCount(0);
@@ -1002,7 +1002,7 @@ for (const vue of [true, false]) {
         let down = true;
         await page.route((url) => url.pathname.endsWith("/modelforge/model-browser"), (asked) => (down ? asked.fulfill({ status: 500, body: "e2e" }) : asked.continue()));
         await tab(/^ModelForge: your model files/);
-        await expect(grid).toHaveText("The files could not be listed: ↻ tries again.");
+        await expect(grid).toHaveText("The files could not be listed: the round arrow above tries again.");
         down = false;
         await page.locator(".dfsb .reload").click();
         await expect.poll(() => grid.evaluate((box) => Math.round(box.scrollTop))).toBe(300);
@@ -1072,7 +1072,7 @@ for (const vue of [true, false]) {
         await page.locator(".dfsb .search").fill(name);
         const card = (file) => page.locator(`.dfsb .card[data-file="${file}.safetensors"]`), status = page.locator(".dfsb .status");
         await card(name).locator(".fav").click();
-        await expect(card(name).locator(".fav")).toHaveText("★");
+        await expect(card(name).locator(".fav")).toHaveClass(/\bon\b/);
         await page.locator(".dfsb button.favorites").click();
         await expect(page.locator(".dfsb .card")).toHaveCount(1);
         await page.locator(".dfsb button.favorites").click();

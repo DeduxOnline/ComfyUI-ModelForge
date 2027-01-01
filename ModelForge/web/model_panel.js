@@ -2,7 +2,7 @@ import { app } from "../../scripts/app.js";
 import { linked } from "./apply_settings.js";
 import { sizeSlider } from "./card_size.js";
 import { watchDownloads } from "./civitai.js";
-import { addStyleOnce, background, element } from "./dom.js";
+import { addStyleOnce, background, element, icon } from "./dom.js";
 import { blurSwitch } from "./media.js";
 import { closeMenu, menuAt, showMenu, withMenu } from "./menu.js";
 import { openBrowser } from "./model_browser.js";
@@ -125,7 +125,7 @@ const below = (box) => { const { left, bottom } = box.getBoundingClientRect(); r
 function cardItems(spec, entry, box) {
   const newer = spec.civitai !== false && twins.hasUpdate(entry);
   return [
-    ["Use in the selected node", () => useInSelected(spec, entry, below(box))],
+    ["Use in the selected node", () => useInSelected(spec, entry, below(box)), "", "use"],
     ...fileItems(spec, entry, { actions: actionsOf(spec), say: ui.say, update: (changed) => update(spec, changed), newer }),
   ];
 }
@@ -173,7 +173,7 @@ function draw() {
     && (!filters.updates || updates.includes(entry)) && matchesSearch(entry, filters.search)).sort(ORDERS[filters.sort]);
   ui.count.textContent = `${shown.length} of ${files.length}`;
   const nothing = files.length ? `No ${spec.one} matches.` : `No ${spec.one} files: put them in ComfyUI/models/${spec.kind}.`;
-  const waiting = unread.has(spec.kind) ? "The files could not be listed: ↻ tries again." : "Loading…";
+  const waiting = unread.has(spec.kind) ? "The files could not be listed: the round arrow above tries again." : "Loading…";
   const empty = lists.has(spec.kind) ? nothing : waiting;
   ui.grid.replaceChildren(...(shown.length ? shown.map((entry) => card(spec, entry)) : [element("div", { class: "none-here" }, empty)]));
 }
@@ -212,7 +212,7 @@ function build() {
   sort.value = filters.sort;
   ui = { say, scroll: last.scroll ?? 0, folder: select("folder"), base: select("base"), favorites: toggle("favorites", "Show only your favorites", "Favorites"),
     updates: toggle("updates", "Show only the models with a newer version on Civitai (known once looked up)", "Updates"), count: element("span", { class: "muted count" }),
-    find: element("button", { class: "go find", title: "Find on Civitai and download", onclick: findModels }, "＋ Find"),
+    find: element("button", { class: "go find", title: "Find on Civitai and download", onclick: findModels }, icon("plus"), " Find"),
     tabs: element("div", { class: "row tabs" }, ...BROWSERS.map((spec) => element("button", { "data-kind": spec.kind, onclick: () => showKind(spec) }, spec.plural.replace(/^./, (letter) => letter.toUpperCase())))),
     grid: element("div", { class: "grid", onscroll: () => { if (visible()) ui.scroll = ui.grid.scrollTop; } }) };
   // The whole browser, for the selected node when it has a list of the kind.
@@ -221,7 +221,7 @@ function build() {
     background(openBrowser(node, current));
   };
   ui.root = element("div", { class: "dfsb df-look" },
-    element("div", { class: "row head" }, element("h2", {}, "ModelForge"), element("button", { class: "reload", title: "Read the folders again", "aria-label": "Read the folders again", onclick: () => background(show(current)) }, "↻"),
+    element("div", { class: "row head" }, element("h2", {}, "ModelForge"), element("button", { class: "reload", title: "Read the folders again", "aria-label": "Read the folders again", onclick: () => background(show(current)) }, icon("refresh")),
       element("button", { class: "expand", title: "Open the model browser: many files at once, compare, duplicates, look up all", onclick: expand }, "Browser"), ui.find),
     ui.tabs, search, element("div", { class: "row" }, ui.folder, ui.base), element("div", { class: "row" }, sort, ui.favorites, ui.updates),
     element("div", { class: "row" }, blurSwitch(() => draw()), sizeSlider(ui.grid, "panel"), ui.count), status, ui.grid);

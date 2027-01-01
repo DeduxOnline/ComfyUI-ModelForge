@@ -1,6 +1,6 @@
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
-import { addStyleOnce, asking, background, element, openLink, safeURL } from "./dom.js";
+import { addStyleOnce, asking, background, element, icon, openLink, safeURL } from "./dom.js";
 import { shouldBlur, videoPreview } from "./media.js";
 import { dateText, statsChips, textPart } from "./civitai_meta.js";
 import { pollDownloads, startDownload, stopDownload, watchDownloads } from "./civitai.js";
@@ -72,7 +72,7 @@ const note = (text) => element("div", { class: "muted" }, text);
 const link = (text, href, attributes = {}) => element("a", { href, target: "_blank", rel: "noopener", ...attributes }, text);
 const sizeOf = (bytes) => (bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(2)} GB` : `${(bytes / 1024 ** 2).toFixed(1)} MB`);
 const barOf = (close, ...actions) => element("div", { class: "bar" }, element("span", { class: "name" }, "Model info"), ...actions,
-  element("button", { class: "close", title: "Close (Esc)", "aria-label": "Close", onclick: close }, "✕"));
+  element("button", { class: "close", title: "Close (Esc)", "aria-label": "Close", onclick: close }, icon("close")));
 
 async function openModelInfo(kind, file) {
   addStyleOnce("dfmi-style", STYLE);
