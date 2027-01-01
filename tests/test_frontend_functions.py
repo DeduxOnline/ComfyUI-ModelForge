@@ -6,6 +6,7 @@ import re
 import shutil
 import subprocess
 import pytest
+from ModelForge.model_info import model_size
 
 WEB = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "ModelForge", "web")
 
