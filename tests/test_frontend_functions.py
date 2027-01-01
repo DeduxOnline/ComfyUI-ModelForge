@@ -106,10 +106,12 @@ def test_a_card_says_which_version_of_its_model_it_is():
     version = lambda name, published="": {"file": f"{name}.safetensors", "published": published}
     v1, v2, v3 = version("v1", "2026-01-01"), version("v2", "2026-02-01"), version("v3", "2026-03-01")
     cases = [[v1, [v2, v3]], [v2, [v1, v3]], [v3, [v1, v2]], [version("x"), [version("y")]], [version("x"), [v1]], [v1, [version("x")]]]
-    assert run(js_source("model_browser.js", "versionNote"), "versionNote", cases) == [
-        "⧉ An older version of v2.safetensors, v3.safetensors", "⧉ An older version of v3.safetensors",
-        "⧉ A newer version of v1.safetensors, v2.safetensors", "⧉ Another version of y.safetensors",
-        "⧉ Another version of v1.safetensors", "⧉ Another version of x.safetensors"] # One without a date is neither older nor newer.
+    short_name = 'const shortName = (file) => file.replace(".safetensors", "");\n' # From another file.
+    notes = run(short_name + js_source("model_browser.js", "versionNote"), "versionNote", cases)
+    assert [(note["text"], note["other"]["file"]) for note in notes] == [ # The text, and the one a click compares it with.
+        ("Older than v2, v3", "v2.safetensors"), ("Older than v3", "v3.safetensors"), ("Newer than v1, v2", "v1.safetensors"),
+        ("Another version of y", "y.safetensors"), ("Another version of v1", "v1.safetensors"),
+        ("Another version of x", "x.safetensors")] # One without a date is neither older nor newer.
 
 
 @needs_node
